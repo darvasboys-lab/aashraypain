@@ -13,7 +13,7 @@ const roleNames={Doctor:'Doctor',Counsellor:'Counsellor',OT:'Occupational Therap
 const entryRole=Object.keys(roleRoutes).find(r=>roleRoutes[r]===location.pathname.replace(/\/$/,''));
 let role=entryRole||'HOD',ward='All wards',screen='list',pid=null,visit=null,records=[];
 const profileKey=()=> 'aashray.demo.profile.'+role;
-function getProfile(){try{const p=JSON.parse(localStorage.getItem(profileKey())||'{}');return {name:typeof p.name==='string'?p.name:'',designation:typeof p.designation==='string'?p.designation:''}}catch{return {name:'',designation:''}}}
+function getProfile(){const fallback=roleNames[role];try{const p=JSON.parse(localStorage.getItem(profileKey())||'{}');return {name:typeof p?.name==='string'?p.name:'',designation:typeof p?.designation==='string'&&p.designation.trim()?p.designation:fallback}}catch{return {name:'',designation:fallback}}}
 function upperInput(el){const a=el.selectionStart,b=el.selectionEnd;el.value=el.value.toUpperCase();if(a!==null)el.setSelectionRange(a,b)}
 function openSettings(){const p=getProfile(),d=document.querySelector('#settings-dialog');document.querySelector('#staff-name').value=p.name;document.querySelector('#staff-designation').value=p.designation;document.querySelector('#settings-error').textContent='';document.querySelector('#settings-role').textContent=roleNames[role];d.showModal()}
 function saveSettings(event){event.preventDefault();const name=document.querySelector('#staff-name').value.trim().toUpperCase(),designation=document.querySelector('#staff-designation').value.trim();if(!name||!designation)return;try{localStorage.setItem(profileKey(),JSON.stringify({name,designation}));document.querySelector('#settings-dialog').close();if(screen==='list')render();else nav()}catch{document.querySelector('#settings-error').textContent='Device could not save settings. Enable browser storage.'}}
@@ -26,7 +26,7 @@ const complete=(id,r)=>daily(id,r)?.state==='Completed';const patient=()=>patien
 function roleChip(id,r){let x=daily(id,r);return x?.state==='Completed'?pill(r==='Doctor'?color(x.score):'gray',r+': '+(r==='Doctor'?x.score+'/'+(x.scale==='NIPS'?7:10):'Seen · score pending')):pill('gray',r+': '+(x?.state||'Pending'))}
 function nav(){
  const el=document.querySelector('#tabs');
- document.title='PGICH – AASHRAY | '+roleNames[role]+' · Demo'; const profile=getProfile(); document.querySelector('#staff-caption').textContent=[profile.name,profile.designation].filter(Boolean).join(' · ');
+ document.title='PGICH – AASHRAY | '+roleNames[role]+' · Demo'; const profile=getProfile(); document.querySelector('#staff-caption').textContent=profile.name?[profile.name,profile.designation].filter(Boolean).join(' · '):'';
  el.innerHTML=entryRole?`<div class="role-heading"><div><small>YOUR DASHBOARD · DEMO</small><strong>${roleNames[role]}</strong></div><a href="/" class="role-home" aria-label="All demo dashboards" onclick="return !visit||confirm('Leave unfinished demo visit?')">All roles</a></div>`:[...roles,'HOD'].map(r=>`<a class="role-link ${r===role?'active':''}" href="${roleRoutes[r]}">${roleNames[r]}</a>`).join('');
 }
 function switchRole(r){if(visit&&!confirm('Discard this unfinished demo visit?'))return;role=r;screen='list';visit=null;render()}

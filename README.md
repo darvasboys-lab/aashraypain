@@ -48,3 +48,6 @@ AASHRAY migration 0002 adds the six ward groups and 71 beds from the pinned PEWS
 
 ## V0.2.4 — compact progress, staff settings and CR verification
 Four-digit CR suffixes are TEXT, not numbers. Synthetic examples: Demo Child A 0001, B 0002, C 1003, D 1004. Internal patient and admission IDs are unchanged. Staff profile is role-specific on-device localStorage, and each visit stores a self-reported staff name/designation snapshot; it is not authenticated. Use fictional identities only. Compact header retains a small demo notice, with no large banner; daily progress uses slim bars. Apply AASHRAY migration 0003 before deployment.
+
+## V0.2.5 — prefilled designation
+Staff settings prefill Doctor, Counsellor, Occupational Therapist or HOD from the selected dashboard. Previously saved custom designations are retained and the field remains editable. No database migration is needed for this change.
