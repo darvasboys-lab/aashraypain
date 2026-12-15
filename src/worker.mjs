@@ -38,11 +38,36 @@ export default {async fetch(req,env){
  }
  if(req.method!=='POST')return json({error:'Not found'},404);
  const raw=await req.text();if(raw.length>16000)return json({error:'Request too large'},413);const b=JSON.parse(raw);
+ if(url.pathname==='/api/register'){
+  if(![...roles,'HOD'].includes(b.role))throw Error('Invalid role');
+  const name=clean(b.name,100).toUpperCase().replace(/\s+/g,' '),cr=clean(b.crLast4,4);
+  const staffName=clean(b.staffName,100),designation=clean(b.designation,100);
+  const ward=clean(b.ward,100),bed=clean(b.bed,30),months=b.months;
+  if(!name||!/^[0-9]{4}$/.test(cr))throw Error('Enter patient name and four CR digits');
+  if(!Number.isInteger(months)||months<0||months>1440)throw Error('Enter age in years or months');
+  if(!staffName||!designation)throw Error('Complete staff settings first');
+  if(!await env.DB.prepare('SELECT 1 AS ok FROM ward_beds WHERE ward=? AND bed=?').bind(ward,bed).first())throw Error('Unknown bed');
+  const occupied=()=>env.DB.prepare('SELECT id FROM admissions WHERE ward=? AND bed=? AND discharged_at IS NULL').bind(ward,bed).first();
+  if(await occupied())return json({error:'Bed already registered. Return to the list to see the shared record.'},409);
+  const patientId=crypto.randomUUID(),admissionId=crypto.randomUUID(),now=new Date().toISOString();
+  try{
+   await env.DB.batch([
+    env.DB.prepare('INSERT INTO patients(id,name,months,cr_last4) VALUES(?,?,?,?)').bind(patientId,name,months,cr),
+    env.DB.prepare('INSERT INTO admissions(id,patient_id,ward,bed,admitted_at) VALUES(?,?,?,?,?)').bind(admissionId,patientId,ward,bed,now),
+    env.DB.prepare('INSERT INTO admission_registration(admission_id,staff_role,staff_name,designation,registered_at) VALUES(?,?,?,?,?)').bind(admissionId,b.role,staffName,designation,now)
+   ]);
+  }catch(e){
+   if(await occupied())return json({error:'Bed already registered by another staff member. Return to the list.'},409);
+   if(String(e.message).includes('Matching active patient already registered'))return json({error:'Matching name and CR already registered in another bed. Review the existing record.'},409);
+   throw e;
+  }
+  return json({id:admissionId},201);
+ }
  if(url.pathname==='/api/start'){
   if(!roles.includes(b.role))throw Error('Invalid role');const p=await env.DB.prepare('SELECT a.id,p.name,p.cr_last4 AS cr_last4 FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.id=? AND a.discharged_at IS NULL').bind(b.id).first();
   const cr=clean(b.crLast4,4);
   if(!/^[0-9]{4}$/.test(cr))throw Error('Enter exactly four CR digits, including leading zeros');
-  if(!p||clean(b.name,100).toUpperCase()!==p.name.toUpperCase()||cr!==p.cr_last4)throw Error('Name and CR number do not match');
+  if(!p||clean(b.name,100).toUpperCase().replace(/\s+/g,' ')!==p.name.toUpperCase().replace(/\s+/g,' ')||cr!==p.cr_last4)throw Error('Name and CR number do not match');
   const staffName=clean(b.staffName,100).toUpperCase(),designation=clean(b.designation,100);
   if(!staffName||!designation)throw Error('Enter name and designation in Settings first');
   const id=crypto.randomUUID(),start=new Date().toISOString(),staff=staffName+' · '+designation+' (self-reported demo '+b.role+')';

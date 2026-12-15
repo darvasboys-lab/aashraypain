@@ -15,3 +15,6 @@ header h1{display:flex;gap:10px;align-items:center}header h1:before{content:"⚕
 
 /* One-time mobile setup */
 .staff-name-field{display:flex;align-items:center;gap:8px}.staff-name-field input{flex:1;min-width:0}.staff-name-field span{font-weight:650;color:var(--blue)}.staff-name-field [hidden],#settings-close[hidden]{display:none}.test-indicator{font:inherit;color:var(--muted);font-size:10px}#settings-dialog h2{margin:0}.foot{margin:12px 0}
+
+/* Shared registration, mobile-first */
+.bed-tile.empty{cursor:pointer}.bed-tile.empty:hover,.bed-tile.empty:focus-visible{border-color:var(--blue)}.bed-tile .tile-name{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}.age-entry{display:grid;grid-template-columns:1fr 1fr;gap:8px}.age-entry>*{min-width:0}#registration-form .primary{width:100%}#reg-name{text-transform:uppercase}#reg-cr{letter-spacing:.15em;font-variant-numeric:tabular-nums}
