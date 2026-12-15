@@ -96,3 +96,6 @@ Sign out is at the bottom of Settings and asks for confirmation. Test sessions u
 
 ## V0.3.9 — staff approval shortcut
 HOD-only S button next to timing notifications and Settings; badge displays the exact pending approval count and is hidden at zero. Staff account list moved into a modal, grouped by status, with the existing read-only profile and approval/revocation controls. Refreshes on sign-in, every 12 seconds while visible, focus and after approval. Uses the existing HOD-authorized API; no migration.
+
+## V0.4.0 — Doctor/HOD patient summary
+Doctor and HOD patient-name clicks and View journey show history plus copy-ready longitudinal pain summary. Uses actual first and latest valid completed scores, daily latest completed scores, recorded notes and plans, admission registration date, and existing discharge timestamp if available. No invented symptoms, discharge, or improvement; stale/missing data and different instruments explicitly distinguished. No discharge workflow added; active admissions remain active. Doctor can still start/reassess directly. Copy only into approved clinical systems after review. Existing sample-data restriction remains. No migration.
