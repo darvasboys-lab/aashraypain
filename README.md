@@ -54,3 +54,6 @@ Staff settings prefill Doctor, Counsellor, Occupational Therapist or HOD from th
 
 ## V0.2.6 — first-launch staff setup and cleaner mobile screens
 Dedicated role links prompt once when a saved local profile is absent. Names are uppercase; Doctor displays the Dr. prefix without duplication. Local profile persists in browser storage until cleared; it is not a staff login. Main screens use short labels and one discreet Test footer. Existing identity validation, authentication gate and sample-data restrictions remain. No new database migration.
+
+## One-time empty-start reset
+Migration 0004_reset_sample_data.sql permanently removes only the four original seeded sample patients and their AASHRAY admissions, visits and audit events. It refuses unrecognized patient/admission records and preserves all 71 beds and immutable history triggers for future records. The default sample fixtures in tests continue to load migrations 0001–0003; separate reset tests exercise 0004. Device profiles are unchanged. Empty beds are not yet registrable: patient registration is a separate development task. Use sample data only.
