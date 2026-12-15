@@ -1,3 +1,4 @@
+import {specialist} from '../public/specialist.mjs';
 import {painScore,roles,states,istDay,allowedScales} from './scoring.mjs';
 import {shortVisitReview,REVIEW_SECONDS,REVIEW_COUNT} from './review.mjs';
 import {getAccount,authRoute} from './auth.mjs';
@@ -90,12 +91,15 @@ export default {async fetch(req,env){
  if(url.pathname==='/api/finish'){
   const v=await env.DB.prepare('SELECT * FROM visits WHERE id=?').bind(b.visitId).first();if(!v||v.ended_at)return json({error:'Unknown or already completed visit'},409);
   if(account&&(v.staff_account_id!==account.id||v.role!==account.role))return json({error:'Only the original assessor may finish this visit'},403);
-  if(!states.includes(b.state))throw Error('Invalid outcome');const notes=clean(b.notes,4000),plan=clean(b.plan,4000),done=b.state==='Completed';if((!done||v.role!=='Doctor')&&!notes)throw Error('Observations or reason required');
+  if(!states.includes(b.state))throw Error('Invalid outcome');let notes=clean(b.notes,4000);const plan=clean(b.plan,4000),done=b.state==='Completed';if((!done||v.role!=='Doctor')&&!notes)throw Error('Observations or reason required');
   const scored=done&&v.role==='Doctor';const scale=scored?b.scale:null;
   if(scored){const p=await env.DB.prepare('SELECT p.months FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.id=?').bind(v.admission_id).first();if(!p||!allowedScales(p.months).includes(scale))throw Error('Scale is not available for this age group');}
-  const score=scored?painScore(scale,b.items,b.direct):null;const items=scored?JSON.stringify({items:b.items,direct:b.direct}):null;
+  const score=scored?painScore(scale,b.items,b.direct):null;
+  let formal=[];
+  if(b.specialist?.length){if(!done||v.role==='Doctor')throw Error('Formal results require a completed counsellor or OT visit');const p=await env.DB.prepare('SELECT p.months FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.id=?').bind(v.admission_id).first();if(!p)throw Error('Patient not found');formal=specialist.evaluate(b.specialist,v.role,p.months);notes=clean([notes,specialist.describe(formal)].filter(Boolean).join('\n'),4000)}
+  const items=scored?JSON.stringify({items:b.items,direct:b.direct}):formal.length?JSON.stringify({specialist:formal}):null;
   const end=new Date().toISOString(),day=istDay(end);const auditId=crypto.randomUUID();
-  const out=await env.DB.batch([env.DB.prepare('UPDATE visits SET ended_at=?,day=?,state=?,scale=?,score=?,items=?,notes=?,plan=?,protocol_version=? WHERE id=? AND ended_at IS NULL').bind(end,day,b.state,scale,score,items,notes,plan,scored?'draft-pain-protocol-v1':null,v.id),env.DB.prepare('INSERT INTO audit_events SELECT ?,id,?,?,? FROM visits WHERE id=? AND changes()=1').bind(auditId,'FINISH',v.staff_id,end,v.id)]);
+  const out=await env.DB.batch([env.DB.prepare('UPDATE visits SET ended_at=?,day=?,state=?,scale=?,score=?,items=?,notes=?,plan=?,protocol_version=? WHERE id=? AND ended_at IS NULL').bind(end,day,b.state,scale,score,items,notes,plan,scored?'draft-pain-protocol-v1':formal.length?'draft-specialist-2026-12-15':null,v.id),env.DB.prepare('INSERT INTO audit_events SELECT ?,id,?,?,? FROM visits WHERE id=? AND changes()=1').bind(auditId,'FINISH',v.staff_id,end,v.id)]);
   if(out[0].meta.changes!==1)return json({error:'Already completed'},409);return json({ok:true});
  }
  return json({error:'Not found'},404);

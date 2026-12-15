@@ -2,7 +2,7 @@ import {readFileSync,writeFileSync,mkdirSync,copyFileSync} from 'node:fs';
 const root=new URL('../',import.meta.url), read=p=>readFileSync(new URL(p,root),'utf8');
 const out=new URL('preview-dist/',root);mkdirSync(out,{recursive:true});
 const strip=s=>s.replace(/^export /gm,'');
-const runtime='(()=>{\n'+strip(read('src/scoring.mjs'))+'\n'+strip(read('src/review.mjs'))+'\n'+read('preview/runtime.js')+'\n})();';
+const runtime='(()=>{\n'+strip(read('src/scoring.mjs'))+'\n'+strip(read('src/review.mjs'))+'\n'+read('public/specialist.mjs').replace(/^export \{specialist\};$/m,'globalThis.AASHRAY_SPECIALIST=specialist;')+'\n'+read('preview/runtime.js')+'\n})();';
 writeFileSync(new URL('preview.js',out),runtime);
 let html=read('public/index.html').replace('<main>','<main><div class="preview-banner">Interactive demonstration · sample data only · refresh to reset</div>').replace('<script src="/app.js','<script src="/preview.js"></script><script src="/app.js');
 html=html.replace('<title>PGICH – AASHRAY</title>','<title>PGICH – AASHRAY | Demonstration</title>');

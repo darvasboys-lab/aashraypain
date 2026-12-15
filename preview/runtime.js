@@ -50,7 +50,7 @@ async function api(path,b,r){
   if((!done||r!=='Doctor')&&!b.notes)throw Error('Enter observations or reason');
   const p=patients.find(p=>p.id===v.id);if(scored&&!allowedScales(p.months).includes(b.scale))throw Error('Scale not available for this age');
   const score=scored?painScore(b.scale,b.items,b.direct):null,end=new Date().toISOString();
-  Object.assign(v,{end,day:istDay(end),state:b.state,scale:scored?b.scale:null,score,notes:b.notes,plan:b.plan});return {ok:true};
+  const formal=b.specialist?.length?(done&&r!=='Doctor'?specialist.evaluate(b.specialist,r,p.months):(()=>{throw Error('Invalid formal assessment role or state')})()):[];Object.assign(v,{end,day:istDay(end),state:b.state,scale:scored?b.scale:null,score,notes:[b.notes,specialist.describe(formal)].filter(Boolean).join('\n'),plan:b.plan,items:formal.length?JSON.stringify({specialist:formal}):null});return {ok:true};
  }
  if(r!=='HOD')throw Error('HOD only');
  if(path==='hod-review')return {day:today(),seconds:REVIEW_SECONDS,count:REVIEW_COUNT,alerts:shortVisitReview(visits.filter(v=>v.day===today()).map(v=>({...v,...patientInfo(v)})))};
