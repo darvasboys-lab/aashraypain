@@ -31,7 +31,7 @@ function renderProgress(ps){return `<div class="daily-progress">${role==='HOD'?[
 async function api(path,body){let r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});let x=await r.json();if(!r.ok)throw Error(x.error||'Request failed');return x}
 function applyData(d){patients=d.patients;records=d.records;wards=d.wards;beds=d.beds;demoDay=d.day;lastSnapshot=JSON.stringify(d)}
 async function load(){applyData(await api('data'))}
-function canRefresh(){return screen==='list'&&!document.hidden&&!document.querySelector('#settings-dialog').open&&document.activeElement?.tagName!=='SELECT'}
+function canRefresh(){return screen==='list'&&!document.hidden&&!document.querySelector('#settings-dialog').open&&document.activeElement?.tagName!=='SELECT'&&document.activeElement?.id!=='review-pass'&&!hodReviewBusy}
 async function refreshShared(){if(refreshing||!canRefresh())return;refreshing=true;try{const d=await api('data');if(canRefresh()&&JSON.stringify(d)!==lastSnapshot){const wasOpen=document.querySelector('.bed-master')?.open;applyData(d);render();if(wasOpen)document.querySelector('.bed-master').open=true}}catch{}finally{refreshing=false}}
 const daily=(id,r)=>records.filter(x=>x.id===id&&x.day===demoDay&&x.role===r).at(-1);
 const complete=(id,r)=>daily(id,r)?.state==='Completed';const patient=()=>patients.find(p=>p.id===pid);
