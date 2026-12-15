@@ -10,3 +10,6 @@ export function painScore(scale,items,direct){
 export const roles=['Doctor','Counsellor','OT'];
 export const states=['Completed','Unable to assess','Patient unavailable','Declined'];
 export function istDay(t){return new Date(new Date(t).getTime()+19800000).toISOString().slice(0,10)}
+
+// Age is stored in completed months. Primary scale is first, followed by protocol fallbacks.
+export function allowedScales(months){if(!Number.isInteger(months)||months<0)return [];return months<1?['NIPS','FLACC']:months<48?['FLACC']:months<96?['FPS-R','FLACC']:['NRS','FPS-R','FLACC'];}

@@ -1,4 +1,4 @@
-import {painScore,roles,states,istDay} from './scoring.mjs';
+import {painScore,roles,states,istDay,allowedScales} from './scoring.mjs';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const json=(obj,status=200)=>Response.json(obj,{status,headers});
 const clean=(v,n)=>{if(typeof v!=='string'||v.length>n)throw Error('Invalid text');return v.trim()};
@@ -30,7 +30,7 @@ export default {async fetch(req,env){
  if(req.method==='POST'&&req.headers.get('Origin')!==url.origin)return json({error:'Same-origin request required'},403);
  try{
  if(url.pathname==='/api/data'&&req.method==='GET'){
-  const patients=await env.DB.prepare('SELECT a.id,p.name,p.months,p.cr_last4 AS crLast4,a.ward,a.bed FROM admissions a JOIN patients p ON p.id=a.patient_id LEFT JOIN ward_catalog w ON w.name=a.ward LEFT JOIN ward_beds b ON b.ward=a.ward AND b.bed=a.bed WHERE a.discharged_at IS NULL ORDER BY w.display_order,b.sort_index,a.id').all();
+  const patients=await env.DB.prepare('SELECT a.id,p.name,p.months,p.sex,p.cr_last4 AS crLast4,a.ward,a.bed FROM admissions a JOIN patients p ON p.id=a.patient_id LEFT JOIN ward_catalog w ON w.name=a.ward LEFT JOIN ward_beds b ON b.ward=a.ward AND b.bed=a.bed WHERE a.discharged_at IS NULL ORDER BY w.display_order,b.sort_index,a.id').all();
   const rows=await env.DB.prepare('SELECT admission_id AS id,day,role,score,scale,items,notes,plan,started_at AS start,ended_at AS end,state,staff_id AS staff FROM visits WHERE ended_at IS NOT NULL ORDER BY ended_at,id').all();
   const wards=await env.DB.prepare('SELECT name,display_name,bed_count,display_order FROM ward_catalog ORDER BY display_order').all();
   const beds=await env.DB.prepare('SELECT b.ward,b.bed,b.cubicle,b.sort_index FROM ward_beds b JOIN ward_catalog w ON w.name=b.ward ORDER BY w.display_order,b.sort_index').all();
@@ -45,6 +45,7 @@ export default {async fetch(req,env){
   const ward=clean(b.ward,100),bed=clean(b.bed,30),months=b.months;
   if(!name||!/^[0-9]{4}$/.test(cr))throw Error('Enter patient name and four CR digits');
   if(!Number.isInteger(months)||months<0||months>1440)throw Error('Enter age in years or months');
+  if(!['M','F'].includes(b.sex))throw Error('Select M or F');
   if(!staffName||!designation)throw Error('Complete staff settings first');
   if(!await env.DB.prepare('SELECT 1 AS ok FROM ward_beds WHERE ward=? AND bed=?').bind(ward,bed).first())throw Error('Unknown bed');
   const occupied=()=>env.DB.prepare('SELECT id FROM admissions WHERE ward=? AND bed=? AND discharged_at IS NULL').bind(ward,bed).first();
@@ -52,7 +53,7 @@ export default {async fetch(req,env){
   const patientId=crypto.randomUUID(),admissionId=crypto.randomUUID(),now=new Date().toISOString();
   try{
    await env.DB.batch([
-    env.DB.prepare('INSERT INTO patients(id,name,months,cr_last4) VALUES(?,?,?,?)').bind(patientId,name,months,cr),
+    env.DB.prepare('INSERT INTO patients(id,name,months,cr_last4,sex) VALUES(?,?,?,?,?)').bind(patientId,name,months,cr,b.sex),
     env.DB.prepare('INSERT INTO admissions(id,patient_id,ward,bed,admitted_at) VALUES(?,?,?,?,?)').bind(admissionId,patientId,ward,bed,now),
     env.DB.prepare('INSERT INTO admission_registration(admission_id,staff_role,staff_name,designation,registered_at) VALUES(?,?,?,?,?)').bind(admissionId,b.role,staffName,designation,now)
    ]);
@@ -77,7 +78,9 @@ export default {async fetch(req,env){
  if(url.pathname==='/api/finish'){
   const v=await env.DB.prepare('SELECT * FROM visits WHERE id=?').bind(b.visitId).first();if(!v||v.ended_at)return json({error:'Unknown or already completed visit'},409);
   if(!states.includes(b.state))throw Error('Invalid outcome');const notes=clean(b.notes,4000),plan=clean(b.plan,4000),done=b.state==='Completed';if((!done||v.role!=='Doctor')&&!notes)throw Error('Observations or reason required');
-  const scored=done&&v.role==='Doctor';const scale=scored?b.scale:null,score=scored?painScore(scale,b.items,b.direct):null;const items=scored?JSON.stringify({items:b.items,direct:b.direct}):null;
+  const scored=done&&v.role==='Doctor';const scale=scored?b.scale:null;
+  if(scored){const p=await env.DB.prepare('SELECT p.months FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.id=?').bind(v.admission_id).first();if(!p||!allowedScales(p.months).includes(scale))throw Error('Scale is not available for this age group');}
+  const score=scored?painScore(scale,b.items,b.direct):null;const items=scored?JSON.stringify({items:b.items,direct:b.direct}):null;
   const end=new Date().toISOString(),day=istDay(end);const auditId=crypto.randomUUID();
   const out=await env.DB.batch([env.DB.prepare('UPDATE visits SET ended_at=?,day=?,state=?,scale=?,score=?,items=?,notes=?,plan=?,protocol_version=? WHERE id=? AND ended_at IS NULL').bind(end,day,b.state,scale,score,items,notes,plan,scored?'draft-pain-protocol-v1':null,v.id),env.DB.prepare('INSERT INTO audit_events SELECT ?,id,?,?,? FROM visits WHERE id=? AND changes()=1').bind(auditId,'FINISH',v.staff_id,end,v.id)]);
   if(out[0].meta.changes!==1)return json({error:'Already completed'},409);return json({ok:true});
