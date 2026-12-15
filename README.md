@@ -42,3 +42,6 @@ The default configuration remains local-only. A separate ignored wrangler.hosted
 
 ## V0.2.2 — PGICH ward and bed master
 AASHRAY migration 0002 adds the six ward groups and 71 beds from the pinned PEWS static source. It remaps only four original synthetic admissions to PHO A1, A2, B1, B2, preserving admission IDs and visit/audit history. The UI includes all wards and a bed directory, with empty beds neutral and excluded from visit denominators. Occupancy is AASHRAY-only, not a live PEWS or hospital census. Apply migrations before deploying the updated Worker. Do not run first-deployment script for an existing installation.
+
+## V0.2.3 — separate mobile dashboard links
+/doctor, /counsellor, /ot and /hod open their corresponding dashboard directly; / retains the demo role directory and HOD preview. Same shared demo password and D1, no extra Worker, no schema change. These routes are navigation only, not role authorization. All routes and assets remain behind the existing demo access gate. Real role authorization and separate identities are required before clinical use.

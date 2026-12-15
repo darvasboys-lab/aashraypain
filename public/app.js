@@ -8,13 +8,20 @@ const age=p=>p.months<12?p.months+' mo':Math.floor(p.months/12)+' yr';
 const scaleFor=p=>p.months<1?'NIPS':p.months<48?'FLACC':p.months<96?'FPS-R':'NRS';
 const color=n=>n===0?'green':n<4?'orange':'red';const status=n=>n===0?'Nil pain':n<4?'Mild pain':'Moderate–severe pain';
 const pill=(c,t)=>`<span class="pill ${c}">${esc(t)}</span>`;
-let role='HOD',ward='All wards',screen='list',pid=null,visit=null,records=[];
+const roleRoutes={Doctor:'/doctor',Counsellor:'/counsellor',OT:'/ot',HOD:'/hod'};
+const roleNames={Doctor:'Doctor',Counsellor:'Counsellor',OT:'Occupational Therapist',HOD:'HOD'};
+const entryRole=Object.keys(roleRoutes).find(r=>roleRoutes[r]===location.pathname.replace(/\/$/,''));
+let role=entryRole||'HOD',ward='All wards',screen='list',pid=null,visit=null,records=[];
 async function api(path,body){let r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});let x=await r.json();if(!r.ok)throw Error(x.error||'Request failed');return x}
 async function load(){let d=await api('data');patients=d.patients;records=d.records;wards=d.wards;beds=d.beds;demoDay=d.day}
 const daily=(id,r)=>records.filter(x=>x.id===id&&x.day===demoDay&&x.role===r).at(-1);
 const complete=(id,r)=>daily(id,r)?.state==='Completed';const patient=()=>patients.find(p=>p.id===pid);
 function roleChip(id,r){let x=daily(id,r);return x?.state==='Completed'?pill(r==='Doctor'?color(x.score):'gray',r+': '+(r==='Doctor'?x.score+'/'+(x.scale==='NIPS'?7:10):'Seen · score pending')):pill('gray',r+': '+(x?.state||'Pending'))}
-function nav(){document.querySelector('#tabs').innerHTML=[...roles,'HOD'].map(r=>`<button class="${r===role?'active':''}" onclick="switchRole('${r}')">${r}</button>`).join('')}
+function nav(){
+ const el=document.querySelector('#tabs');
+ document.title='PGICH – AASHRAY | '+roleNames[role]+' · Demo';
+ el.innerHTML=entryRole?`<div class="role-heading"><div><small>YOUR DASHBOARD · DEMO</small><strong>${roleNames[role]}</strong></div><a href="/" class="role-home" aria-label="All demo dashboards" onclick="return !visit||confirm('Leave unfinished demo visit?')">All roles</a></div>`:[...roles,'HOD'].map(r=>`<a class="role-link ${r===role?'active':''}" href="${roleRoutes[r]}">${roleNames[r]}</a>`).join('');
+}
 function switchRole(r){if(visit&&!confirm('Discard this unfinished demo visit?'))return;role=r;screen='list';visit=null;render()}
 const wardName=w=>wards.find(x=>x.name===w)?.display_name||w;
 function renderBedMap(){

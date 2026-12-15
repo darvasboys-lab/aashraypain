@@ -16,7 +16,11 @@ export default {async fetch(req,env){
  }
  else if(!['localhost','127.0.0.1','[::1]'].includes(url.hostname))return json({error:'Local fictional prototype only'},403);
  if(!url.pathname.startsWith('/api/')){
-  const response=await env.ASSETS.fetch(req);
+  const rolePages=['/doctor','/counsellor','/ot','/hod'];
+  const path=url.pathname.replace(/\/$/,'');
+  const pageUrl=new URL(req.url);
+  if(rolePages.includes(path))pageUrl.pathname='/';
+  const response=await env.ASSETS.fetch(rolePages.includes(path)?new Request(pageUrl,req):req);
   const protectedHeaders=new Headers(response.headers);
   for(const [k,v] of Object.entries(headers))protectedHeaders.set(k,v);
   protectedHeaders.set('X-Frame-Options','DENY');
