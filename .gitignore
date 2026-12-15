@@ -5,3 +5,5 @@ node_modules/
 pews-reference/
 
 wrangler.hosted.toml
+
+preview-dist/

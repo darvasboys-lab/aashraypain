@@ -1,0 +1,12 @@
+import {readFileSync,writeFileSync,mkdirSync,copyFileSync} from 'node:fs';
+const root=new URL('../',import.meta.url), read=p=>readFileSync(new URL(p,root),'utf8');
+const out=new URL('preview-dist/',root);mkdirSync(out,{recursive:true});
+const strip=s=>s.replace(/^export /gm,'');
+const runtime='(()=>{\n'+strip(read('src/scoring.mjs'))+'\n'+strip(read('src/review.mjs'))+'\n'+read('preview/runtime.js')+'\n})();';
+writeFileSync(new URL('preview.js',out),runtime);
+let html=read('public/index.html').replace('<main>','<main><div class="preview-banner">Interactive demonstration · sample data only · refresh to reset</div>').replace('<script src="/app.js','<script src="/preview.js"></script><script src="/app.js');
+html=html.replace('<title>PGICH – AASHRAY</title>','<title>PGICH – AASHRAY | Demonstration</title>');
+writeFileSync(new URL('index.html',out),html);
+copyFileSync(new URL('public/app.js',root),new URL('app.js',out));
+writeFileSync(new URL('aashray.css',out),read('public/aashray.css')+'\n.preview-banner{font-size:11px;font-weight:650;text-align:center;padding:7px 4px;color:#79551c;background:#fff7e9;border-radius:8px;margin:8px 0}.preview-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:5px 0 8px}.preview-tabs button{min-height:44px;font-size:12px;padding:6px 2px}.preview-tabs button.active{background:#98712e;color:#fff;border-color:#98712e}');
+console.log('Preview built: static files only, no database or secrets.');

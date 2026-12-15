@@ -1,0 +1,7 @@
+name = "pgich-aashray-preview"
+compatibility_date = "2026-11-07"
+account_id = "8a97dedf67694e539e6a34c8ebc04727"
+workers_dev = true
+preview_urls = false
+[assets]
+directory = "./preview-dist"

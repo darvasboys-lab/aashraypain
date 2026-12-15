@@ -105,3 +105,6 @@ Copied patient summary lists every recorded Doctor assessment by date and time i
 
 ## V0.4.2 — clinical paragraph summary
 Copied summary is a single clinical paragraph starting with patient name, CR suffix presented as CR number, age/sex, ward and admission date (DD/MM/YYYY), then each actual pain score using the full scale name, without timestamps, colour labels, boilerplate or headings. The optional Prepare discharge summary checkbox only changes narrative wording; it does not discharge a patient or free a bed. Without that selection the paragraph states the latest recorded assessment; documented discharge timestamps are honoured if available. No database migration.
+
+## Temporary four-role interactive preview
+Run `node preview/build.mjs` then `npx.cmd --yes wrangler@4.173.1 deploy --config wrangler.preview.toml`. This publishes a separate static-only Worker `pgich-aashray-preview` with no D1 bindings, secrets, or production API calls. Four role tabs reuse the actual UI and score validation; mock state lives only in the open browser page. Refresh resets to fictional seed records. Disable/remove the preview independently when review is finished. Normal staff sign-in and role enforcement are unchanged. Never enter real patient identifiers.
