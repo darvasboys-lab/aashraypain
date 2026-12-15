@@ -87,3 +87,6 @@ Replaces shared Basic auth and HOD review passcode with username + four-digit PI
 
 ## V0.3.6 — new user wording
 Registration link reads New user? Create account. HOD registration explains one-time administrator approval; regular users still require HOD approval. No passwordless link or authentication bypass; browser password managers can offer to save credentials on a private device. No new migration.
+
+## V0.3.7 — HOD notification bell
+Assessment timing review is removed from the dashboard body and accessible from a header bell beside Settings only for authenticated HOD accounts. The badge counts current-day flagged staff patterns; zero hides the badge. Tap to view the existing review details. Server-side HOD authorization and threshold rules unchanged. No new database migration.
