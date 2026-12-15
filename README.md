@@ -75,3 +75,6 @@ Age-relative ADL, mobility, strength, joint movement and fatigue are selectable 
 
 ## V0.3.2 — counsellor quick entry
 Child psychological distress, emotional/behavioural distress, quality of life/participation and sleep; parental distress, family psychosocial distress, caregiver burnout and bereavement support needs use descriptive tap choices, including Not assessed and Not applicable. Options are proposed documentation categories, not validated instruments. Nothing normal is preselected. Multi-select intervention/plan and optional notes use the existing fields. At least one reported/observed finding or free-text observation is required for Completed. No new database migration; OT and Doctor remain unchanged. Formal counsellor score and thresholds await HOD approval.
+
+## V0.3.3 — visual refinement
+Bright emerald daily-progress fill with mint track and dark green figures, separate champagne-gold primary actions, refined mobile spacing, neutral vacant beds and lighter cards. Existing clinical pain colors, patient entry, scoring and database behavior are unchanged. No new migration.

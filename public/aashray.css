@@ -30,3 +30,32 @@ header h1{display:flex;gap:10px;align-items:center}header h1:before{content:"⚕
 
 /* OT quick observations: descriptive tap choices, never default to normal. */
 .ot-field{margin:13px 0}.ot-field legend{font-size:14px}.ot-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.ot-choices .tap-choice span{font-size:12px;line-height:1.2;min-height:44px;padding:8px 5px;text-align:center}.ot-choices .tap-choice input:checked+span{background:#f5e7ce;color:#684a15;border-color:var(--blue)}
+
+/* V0.3.3 — refined mobile visual hierarchy. Progress is distinct from gold actions. */
+:root{--bg:#f7f8f7;--ink:#222b29;--muted:#68736f;--line:#e3e8e4;--progress-green:#16c66c;--progress-track:#e1eee6;--air-shadow:0 3px 14px rgba(25,45,35,.045),0 1px 2px rgba(25,45,35,.025)}
+body{letter-spacing:-.1px;-webkit-font-smoothing:antialiased}
+header{background:#fff;border-bottom:1px solid var(--line)}
+.brand h1{letter-spacing:-.55px;font-weight:750}
+.brand>small{letter-spacing:.05px}.staff-caption{margin-top:4px}
+.settings-button{background:#faf8f2;border-color:#e9e1d1;border-radius:13px}
+.tabs{background:var(--bg)}.role-heading{padding:5px 0}
+h2{font-weight:720;letter-spacing:-.35px}h3{font-weight:700;letter-spacing:-.2px}
+.card{background:#fff;border-color:var(--line);border-radius:16px;box-shadow:var(--air-shadow)}
+.daily-progress{gap:9px;margin:10px 0 12px;padding:0 1px}
+.progress-label{font-size:12px;font-weight:550;margin-bottom:5px;letter-spacing:.05px}
+.progress-label strong{color:#087943;font-weight:750}
+.progress-track{height:7px;background:var(--progress-track);border-radius:999px;box-shadow:inset 0 1px 2px rgba(20,85,44,.05)}
+.progress-track span{background:linear-gradient(90deg,#0eae60,#24d77b);border-radius:999px;box-shadow:0 0 5px rgba(22,198,108,.25);transition:width .24s ease}
+button.primary{background:linear-gradient(180deg,#a58143,#886325);border-color:#886325;color:#fff;border-radius:12px;box-shadow:0 2px 5px rgba(100,74,27,.13);font-weight:650}
+.add-patient{font-size:15px;min-height:44px;margin:8px 0 12px;letter-spacing:.1px}
+.bed-master summary{font-size:14px;font-weight:700}
+.bed-ward{margin-top:12px;padding-top:10px}
+.bed-tile{border-radius:11px}.bed-grid{gap:6px}
+.bed-tile.empty{background:#fcfcfb;border-color:#d4dcd4;color:#5b665d}
+.bed-tile.empty small{color:#79551c}.bed-tile.empty:hover{border-color:#98712e}
+.bed-pain-legend span{border-radius:7px}
+.patient strong{letter-spacing:-.25px}.patient .chips{gap:5px}
+input:not([type=radio]):not([type=checkbox]),select,textarea{border-color:#dfe5df;border-radius:11px;background:#fff;font-size:16px}
+.tap-choice span{border-radius:11px;font-weight:600}
+@media(max-width:550px){header{padding:12px 14px}main{padding:0 12px 20px}.card{padding:12px;margin:8px 0}.role-heading strong{font-size:16px}.daily-progress{margin:8px 0 10px}.patient{gap:8px}.foot{margin:14px 0}}
+@media(prefers-reduced-motion:reduce){.progress-track span{transition:none}}
