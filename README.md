@@ -63,3 +63,6 @@ All four demo dashboards can register an empty bed once with uppercase patient n
 
 ## V0.2.8 — obvious add-patient action
 Every role has a full-width Add patient action even when zero beds are occupied. Choose a ward and a vacant bed, then enter name, CR and age. Vacant bed tiles also open this form with the bed selected. First-time profile setup resumes the selected add action. Successful registration returns to that ward with the new patient visible. No additional database migration beyond 0005. Hosted demo remains sample-only.
+
+## V0.2.9 — pain-coloured bed selector
+All roles share the latest recorded Doctor assessment for bed colours. Today's completed score: 0 green, 1–3 amber, 4–6 coral/red, 7+ deep red (display subdivisions of existing draft pain categories, not new clinical thresholds). Scores use their original instrument denominator; no cross-scale conversion. Older scores remain visible as Last score in grey; unavailable, invalid, or absent assessments are grey, never green. Vacant beds remain white with + Add. The existing shared refresh updates colours. No database migration. Clinical approval remains pending.
