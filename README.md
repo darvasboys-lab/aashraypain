@@ -84,3 +84,6 @@ Historical completed Doctor rows use their own pain score/scale and original den
 
 ## V0.3.5 — individual test staff accounts
 Replaces shared Basic auth and HOD review passcode with username + four-digit PIN, pending approval, server-side role and session checks, per-user/IP throttling and salted peppered PBKDF2 PIN storage. Set STAFF_AUTH_KEY to a private random 64-character lowercase hex string. HOD creates an account on /hod; operator approves that exact pending HOD username once via D1. HOD approves/revokes other accounts in Staff accounts. New visits and registrations store staff account IDs; prior records preserved. Twelve-hour HttpOnly SameSite Strict sessions, Secure on HTTPS. Sign out on shared devices. Four digits are NOT suitable for real medical records; hospital approval and stronger authentication needed before clinical deployment. Apply 0007 before deployment. Existing DEMO_PASSWORD and HOD_REVIEW_PASSWORD are no longer used. Local legacy API is test-only and impossible on hosted mode.
+
+## V0.3.6 — new user wording
+Registration link reads New user? Create account. HOD registration explains one-time administrator approval; regular users still require HOD approval. No passwordless link or authentication bypass; browser password managers can offer to save credentials on a private device. No new migration.
