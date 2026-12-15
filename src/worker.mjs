@@ -4,9 +4,25 @@ const json=(obj,status=200)=>Response.json(obj,{status,headers});
 const clean=(v,n)=>{if(typeof v!=='string'||v.length>n)throw Error('Invalid text');return v.trim()};
 export default {async fetch(req,env){
  const url=new URL(req.url);
- // Explicit local prototype only. Never accept real patient records or expose remote demo API.
- if(!['localhost','127.0.0.1','[::1]'].includes(url.hostname))return json({error:'Local fictional prototype only'},403);
- if(!url.pathname.startsWith('/api/'))return env.ASSETS.fetch(req);
+ // Local mode remains the default; hosted mode is a password-protected fictional demo only.
+ if(env.AASHRAY_HOSTED_DEMO==='1'){
+  if(url.protocol!=='https:'||!/^pgich-aashray-demo\.[a-z0-9-]+\.workers\.dev$/.test(url.hostname))return json({error:'Invalid demo host'},403);
+  if(typeof env.DEMO_PASSWORD!=='string'||!/^[a-f0-9]{32,64}$/.test(env.DEMO_PASSWORD))return json({error:'Demo access not configured'},503);
+  const expected='Basic '+btoa('aashray:'+env.DEMO_PASSWORD);
+  const supplied=req.headers.get('Authorization')||'';
+  let diff=supplied.length^expected.length;
+  for(let i=0;i<expected.length;i++)diff|=(supplied.charCodeAt(i)||0)^expected.charCodeAt(i);
+  if(diff!==0)return new Response('Fictional demonstration - sign in to continue.',{status:401,headers:{...headers,'WWW-Authenticate':'Basic realm="AASHRAY fictional demo", charset="UTF-8"'}});
+ }
+ else if(!['localhost','127.0.0.1','[::1]'].includes(url.hostname))return json({error:'Local fictional prototype only'},403);
+ if(!url.pathname.startsWith('/api/')){
+  const response=await env.ASSETS.fetch(req);
+  const protectedHeaders=new Headers(response.headers);
+  for(const [k,v] of Object.entries(headers))protectedHeaders.set(k,v);
+  protectedHeaders.set('X-Frame-Options','DENY');
+  protectedHeaders.set('X-Robots-Tag','noindex, nofollow');
+  return new Response(response.body,{status:response.status,statusText:response.statusText,headers:protectedHeaders});
+ }
  if(req.method==='POST'&&req.headers.get('Origin')!==url.origin)return json({error:'Same-origin request required'},403);
  try{
  if(url.pathname==='/api/data'&&req.method==='GET'){
