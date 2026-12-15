@@ -30,7 +30,7 @@ export default {async fetch(req,env){
   const path=url.pathname.slice('/api/auth/'.length);
   if(req.method!=='POST')return json({error:'Method not allowed'},405);
   const raw=await req.text();if(raw.length>8000)return json({error:'Request too large'},413);
-  return authRoute(req,env,path,JSON.parse(raw),account);
+  return await authRoute(req,env,path,JSON.parse(raw),account);
  }
  if(!legacy&&!account)return json({error:'Sign in required'},401);
  if(url.pathname==='/api/data'&&req.method==='GET'){
@@ -38,7 +38,7 @@ export default {async fetch(req,env){
   const rows=await env.DB.prepare('SELECT admission_id AS id,day,role,score,scale,items,notes,plan,started_at AS start,ended_at AS end,state,staff_id AS staff FROM visits WHERE ended_at IS NOT NULL ORDER BY ended_at,id').all();
   const wards=await env.DB.prepare('SELECT name,display_name,bed_count,display_order FROM ward_catalog ORDER BY display_order').all();
   const beds=await env.DB.prepare('SELECT b.ward,b.bed,b.cubicle,b.sort_index FROM ward_beds b JOIN ward_catalog w ON w.name=b.ward ORDER BY w.display_order,b.sort_index').all();
-  const visible=legacy||account.role==='HOD'?rows.results:rows.results.filter(r=>r.role===account.role||r.role==='Doctor').map(r=>r.role===account.role?r:{id:r.id,day:r.day,role:r.role,score:r.score,scale:r.scale,state:r.state,start:r.start,end:r.end,staff:'',notes:'',plan:''});
+  const visible=legacy||account.role==='HOD'?rows.results:rows.results.filter(r=>r.role===account.role||r.role==='Doctor').map(r=>r.role===account.role?r:{id:r.id,day:r.day,role:r.role,score:r.score,scale:r.scale,state:r.state,staff:'',notes:'',plan:''});
   return json({patients:patients.results,records:visible,wards:wards.results,beds:beds.results,day:istDay(Date.now())});
  }
  if(req.method!=='POST')return json({error:'Not found'},404);

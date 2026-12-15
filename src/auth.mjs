@@ -11,7 +11,7 @@ const validUser=s=>/^[a-z0-9][a-z0-9._-]{1,31}$/.test(s);
 const okKey=env=>typeof env.STAFF_AUTH_KEY==='string'&&/^[a-f0-9]{64}$/.test(env.STAFF_AUTH_KEY);
 async function pinHash(pin,salt,env){
  const key=await crypto.subtle.importKey('raw',enc.encode(env.STAFF_AUTH_KEY+':'+pin),'PBKDF2',false,['deriveBits']);
- return hex(await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode(salt),iterations:120000,hash:'SHA-256'},key,256));
+ return hex(await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode(salt),iterations:100000,hash:'SHA-256'},key,256));
 }
 async function limit(env,bucket,max,minutes){
  const window=Math.floor(Date.now()/(minutes*60000));
