@@ -1,4 +1,5 @@
 import {painScore,roles,states,istDay,allowedScales} from './scoring.mjs';
+import {shortVisitReview,REVIEW_SECONDS,REVIEW_COUNT} from './review.mjs';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const json=(obj,status=200)=>Response.json(obj,{status,headers});
 const clean=(v,n)=>{if(typeof v!=='string'||v.length>n)throw Error('Invalid text');return v.trim()};
@@ -38,6 +39,17 @@ export default {async fetch(req,env){
  }
  if(req.method!=='POST')return json({error:'Not found'},404);
  const raw=await req.text();if(raw.length>16000)return json({error:'Request too large'},413);const b=JSON.parse(raw);
+ if(url.pathname==='/api/hod-review'){
+  const secret=env.HOD_REVIEW_PASSWORD;
+  if(typeof secret!=='string'||secret.length<16||secret===env.DEMO_PASSWORD)return json({error:'HOD review passcode not configured'},503);
+  const supplied=typeof b.passcode==='string'?b.passcode:'';
+  let diff=supplied.length^secret.length;
+  for(let i=0;i<secret.length;i++)diff|=(supplied.charCodeAt(i)||0)^secret.charCodeAt(i);
+  if(diff!==0)return json({error:'Incorrect HOD review passcode'},403);
+  const day=istDay(Date.now());
+  const rows=await env.DB.prepare("SELECT v.admission_id AS id,v.role,v.staff_id AS staff,v.started_at AS start,v.ended_at AS end,v.state,a.ward,a.bed,p.name FROM visits v JOIN admissions a ON a.id=v.admission_id JOIN patients p ON p.id=a.patient_id WHERE v.day=? AND v.state='Completed' AND v.role IN ('OT','Counsellor') ORDER BY v.ended_at,v.id").bind(day).all();
+  return json({day,seconds:REVIEW_SECONDS,count:REVIEW_COUNT,alerts:shortVisitReview(rows.results)});
+ }
  if(url.pathname==='/api/register'){
   if(![...roles,'HOD'].includes(b.role))throw Error('Invalid role');
   const name=clean(b.name,100).toUpperCase().replace(/\s+/g,' '),cr=clean(b.crLast4,4);
