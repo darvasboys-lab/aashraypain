@@ -3,7 +3,7 @@
 This is an independent development foundation, NOT a clinical app or an authorized remote deployment. Four synthetic children only. Never enter real clinical or staff data. The Worker rejects non-loopback hostnames; that is a development guard, not production authentication. Role switching is deliberately fictional. No existing PEWS configuration, database ID, credentials, cron, patient data or live endpoints are copied. No remote database has been provisioned.
 
 ## Run on Windows PowerShell
-From the repository folder:
+From the extracted folder:
 
 ```powershell
 node --version
@@ -12,16 +12,27 @@ npx.cmd --yes wrangler@4.164.0 d1 migrations apply pgich-aashray-demo --local
 npx.cmd --yes wrangler@4.164.0 dev --local --ip 127.0.0.1 --port 8787
 ```
 
-Open http://127.0.0.1:8787. Use only fictional identifier cards. Data persists locally. Keep `.wrangler` local state out of Git. Node 22+ is required for the SQLite test adapter. Tests use actual SQLite with a small D1 adapter, not the Cloudflare runtime.
+Open http://127.0.0.1:8787. Use only the fictional identifier cards supplied by the app. Data persists locally across browser reloads. To preserve it, keep `.wrangler` local state; do not commit it. Node 22+ needed for the SQLite test adapter. The Wrangler local runtime itself has not been exercised in the authoring environment; tests use actual SQLite with a small D1 adapter.
 
 ## Reuse PEWS rather than rewrite it
-Source: darvasboys-lab/PWES-Scoring-, branch feature/pews-v102-nurse-onboarding-20261212, verified commit 6a3d32f529169af8cc53c36bb19c3a48647efb3b. Verified V102 includes the V100 combined CSS bundle (19 layers), Airbnb pearl-white palette, champagne-gold header, onboarding and compact mobile UI. Selectively port these components; do not reuse PEWS clinical logic, database binding or demo authorization as production authentication.
+Source: `darvasboys-lab/PWES-Scoring-`, branch `feature/pews-v102-nurse-onboarding-20261212`, verified commit `6a3d32f529169af8cc53c36bb19c3a48647efb3b`. Verified V102 source has a V100 combined CSS bundle (19 layers), Airbnb pearl-white palette, champagne-gold header, onboarding and compact mobile UI. This starter uses the actual verified palette and header design with AASHRAY-specific selectors, not the complete PEWS bundle. Import the pinned source as a reference (not as deployable application code):
 
-## Next porting sequence
-1. Port remembered onboarding, automatic home, approved staff identity, role authorization and ward preferences.
-2. Port patient transfer, discharge, encounter history, approved retention and audit corrections. Add visit expiry, missed visits and idempotency; timestamps are not proof of bedside presence.
-3. Port mini historical charts, HOD Smart Summary, mobile navigation, stylesheet optimization and browser regression tests.
-4. Finalize approved pain age/fallback and sedation policy; obtain official FPS-R graphics and permissions. Counsellor and OT scoring and thresholds are pending. Missing data stays grey; no composite clinical score.
-5. Only after review, create a new Worker pgich-aashray and a new D1 pgich-aashray-db in the existing Cloudflare account. Confirm approved data hosting, role permissions, encryption, independent backups and recovery. Leave PEWS untouched. No remote deployment until authorization and security tests are complete.
+```powershell
+powershell -ExecutionPolicy Bypass -File .\import-pews-reference.ps1
+```
 
-Clinical source basis: supplied pediatric pain protocol, AASHRAY presentation and HOD requirements. Clinical thresholds are draft until signed off. No identifiable patient records or credentials may be committed to this public repository.
+The optional local import is read-only toward PEWS. Imported code is ignored by Git and outside `public/`. Review `prototype/static/pews-ui-bundle.css`, `airbnb-pews.css`, `developer-credit.css`, `app.js`, `index.html`, `cloudflare/src/worker.js`, `cloudflare/tests` and `docs` before selectively porting the components. The script has not been executed here (no access to the user's local checkout). Do not copy PEWS clinical logic, legacy demo permissions, data, or credentials.
+
+## Implemented in this starter
+- Responsive four-role fictional demo and PEWS-inspired palette; pain scoring from the supplied draft protocol; no invented counsellor/OT scores.
+- D1 schema for patients, admissions, visits and audit events. Unique occupied bed and append-only finished visits. Server start/end times, IST day, two-identifier demo match, server validation, duplicate finish rejected. Day view and longitudinal history read from D1. Unfinished visits remain stored but are not yet surfaced or closed in the UI.
+- Local test suite: scoring range and completeness, same-origin/loopback guard, start/finish, duplicate handling, audit immutability, unscored counsellor observations.
+
+## Next porting sequence (not yet implemented)
+1. Port PEWS V102 remembered onboarding, automatic home, verified staff identity and role authorization, ward preferences; do not remember patient identifiers in local storage. Port only security behavior after separate review; demo role switching must be removed before clinical use.
+2. Port reusable patient transfer, discharge and encounter history components; add approved data retention, correction records, clinician-reviewed care plans, staff duty/coverage and missed-visit workflows. Add abort/expiry for incomplete visits and an idempotent start flow. Timestamps reflect documentation elapsed time, not verified presence.
+3. Port mini historical charts, compact HOD Smart Summary, mobile navigation, loading state, style bundling and regression tests. Add accessibility checks and desktop/tablet browser tests. Current UI is adapted, not a pixel-perfect copy.
+4. Complete clinician-approved scoring, age/fallback and sedation policy; obtain official FPS-R graphics/permissions; counsellor and OT instruments and thresholds are pending. Keep missing data grey. No composite clinical score.
+5. Only after review, create a NEW Cloudflare Worker `pgich-aashray` and NEW D1 `pgich-aashray-db` in the existing account. Confirm account quota, approved data hosting, access controls, encryption, backup, retention and recovery. Keep PEWS bindings untouched. Do not use the placeholder database ID for remote deployment. Do not remove local-only guard until real authorization and security tests are complete. No `--remote` command is supplied here.
+
+Source basis: user-supplied Pediatric Pain Scores PDF, Palliative Care presentation and HOD messages. Clinical thresholds are draft until signed off; documentation is not treatment advice.

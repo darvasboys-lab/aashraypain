@@ -1,0 +1,13 @@
+PRAGMA foreign_keys=ON;
+CREATE TABLE patients(id TEXT PRIMARY KEY, name TEXT NOT NULL, months INTEGER NOT NULL CHECK(months>=0));
+CREATE TABLE admissions(id TEXT PRIMARY KEY, patient_id TEXT NOT NULL REFERENCES patients(id), ward TEXT NOT NULL, bed TEXT NOT NULL, admitted_at TEXT NOT NULL, discharged_at TEXT);
+CREATE UNIQUE INDEX occupied_bed ON admissions(ward,bed) WHERE discharged_at IS NULL;
+CREATE TABLE visits(id TEXT PRIMARY KEY, admission_id TEXT NOT NULL REFERENCES admissions(id), role TEXT NOT NULL CHECK(role IN ('Doctor','Counsellor','OT')), staff_id TEXT NOT NULL, started_at TEXT NOT NULL, ended_at TEXT, day TEXT, state TEXT CHECK(state IN ('Completed','Unable to assess','Patient unavailable','Declined')), scale TEXT, score INTEGER, items TEXT, notes TEXT, plan TEXT, protocol_version TEXT, CHECK(ended_at IS NULL OR ended_at>=started_at), CHECK((role='Doctor' AND state='Completed' AND scale IS NOT NULL AND score IS NOT NULL) OR ((role!='Doctor' OR state IS NULL OR state!='Completed') AND score IS NULL AND scale IS NULL)), CHECK(score IS NULL OR (scale='NIPS' AND score BETWEEN 0 AND 7) OR (scale IN ('NRS','FLACC') AND score BETWEEN 0 AND 10) OR (scale='FPS-R' AND score IN (0,2,4,6,8,10))));
+CREATE INDEX visits_history ON visits(admission_id,day,role,ended_at);
+CREATE TABLE audit_events(id TEXT PRIMARY KEY, visit_id TEXT NOT NULL REFERENCES visits(id), action TEXT NOT NULL, actor TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TRIGGER visit_no_update AFTER UPDATE ON visits WHEN OLD.ended_at IS NOT NULL BEGIN SELECT RAISE(ABORT,'Completed visit is immutable'); END;
+CREATE TRIGGER visit_no_delete BEFORE DELETE ON visits BEGIN SELECT RAISE(ABORT,'Visit cannot be deleted'); END;
+CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit_events BEGIN SELECT RAISE(ABORT,'Audit cannot be modified'); END;
+CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit_events BEGIN SELECT RAISE(ABORT,'Audit cannot be deleted'); END;
+INSERT INTO patients VALUES ('DEMO-1001','Demo Child A',108),('DEMO-1002','Demo Child B',24),('DEMO-1003','Demo Child C',144),('DEMO-1004','Demo Child D',60);
+INSERT INTO admissions SELECT id, id, CASE WHEN id IN ('DEMO-1001','DEMO-1002') THEN 'PHO A' ELSE 'PHO B' END, CASE id WHEN 'DEMO-1001' THEN '01' WHEN 'DEMO-1002' THEN '02' WHEN 'DEMO-1003' THEN '05' ELSE '06' END, '2026-12-01T00:00:00.000Z', NULL FROM patients;

@@ -1,0 +1,14 @@
+# Local fictional-data prototype ONLY. Do not deploy remotely.
+name = "pgich-aashray-local-demo"
+main = "src/worker.mjs"
+compatibility_date = "2026-11-07"
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+[[d1_databases]]
+binding = "DB"
+database_name = "pgich-aashray-demo"
+# Local emulator placeholder. Never use the PEWS database ID here.
+database_id = "00000000-0000-4000-8000-000000000001"
+migrations_dir = "migrations"
