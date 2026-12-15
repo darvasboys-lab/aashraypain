@@ -26,9 +26,11 @@ export default {async fetch(req,env){
  if(req.method==='POST'&&req.headers.get('Origin')!==url.origin)return json({error:'Same-origin request required'},403);
  try{
  if(url.pathname==='/api/data'&&req.method==='GET'){
-  const patients=await env.DB.prepare('SELECT a.id,p.name,p.months,a.ward,a.bed FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.discharged_at IS NULL ORDER BY a.ward,a.bed').all();
+  const patients=await env.DB.prepare('SELECT a.id,p.name,p.months,a.ward,a.bed FROM admissions a JOIN patients p ON p.id=a.patient_id LEFT JOIN ward_catalog w ON w.name=a.ward LEFT JOIN ward_beds b ON b.ward=a.ward AND b.bed=a.bed WHERE a.discharged_at IS NULL ORDER BY w.display_order,b.sort_index,a.id').all();
   const rows=await env.DB.prepare('SELECT admission_id AS id,day,role,score,scale,items,notes,plan,started_at AS start,ended_at AS end,state,staff_id AS staff FROM visits WHERE ended_at IS NOT NULL ORDER BY ended_at,id').all();
-  return json({patients:patients.results,records:rows.results,day:istDay(Date.now())});
+  const wards=await env.DB.prepare('SELECT name,display_name,bed_count,display_order FROM ward_catalog ORDER BY display_order').all();
+  const beds=await env.DB.prepare('SELECT b.ward,b.bed,b.cubicle,b.sort_index FROM ward_beds b JOIN ward_catalog w ON w.name=b.ward ORDER BY w.display_order,b.sort_index').all();
+  return json({patients:patients.results,records:rows.results,wards:wards.results,beds:beds.results,day:istDay(Date.now())});
  }
  if(req.method!=='POST')return json({error:'Not found'},404);
  const raw=await req.text();if(raw.length>16000)return json({error:'Request too large'},413);const b=JSON.parse(raw);

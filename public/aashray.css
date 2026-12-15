@@ -3,3 +3,6 @@
 
 /* PEWS V102 verified light-theme tokens; adapted selectors, not the full PEWS bundle. */
 header h1{display:flex;gap:10px;align-items:center}header h1:before{content:"⚕";display:grid;place-items:center;width:37px;height:37px;border-radius:11px;background:linear-gradient(145deg,#e4c68d,#b1843d);color:#fff;font:700 25px Georgia,serif}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #b79560;outline-offset:2px}.foot{color:#92713c;font-family:Georgia,serif}.card{border-radius:18px}.tabs{position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:2}
+
+/* V0.2.2: compact master catalogue, neutral vacant beds. */
+.bed-ward{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.bed-group{margin:7px 0}.bed-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:5px}.bed-tile{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:48px;padding:6px 3px;border:1px solid var(--line);border-radius:9px;font-size:13px;min-width:0;text-align:center}.bed-tile small{font-size:10px;line-height:1.3}.bed-tile.empty{background:#f7f6f3;color:#74716b}.bed-tile.occupied{background:#fff9ee;border-color:#d7bd91;color:#79551c}.bed-tile.occupied:hover{border-color:#98712e}.bed-master summary{font-size:14px}
