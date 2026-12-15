@@ -99,3 +99,6 @@ HOD-only S button next to timing notifications and Settings; badge displays the 
 
 ## V0.4.0 — Doctor/HOD patient summary
 Doctor and HOD patient-name clicks and View journey show history plus copy-ready longitudinal pain summary. Uses actual first and latest valid completed scores, daily latest completed scores, recorded notes and plans, admission registration date, and existing discharge timestamp if available. No invented symptoms, discharge, or improvement; stale/missing data and different instruments explicitly distinguished. No discharge workflow added; active admissions remain active. Doctor can still start/reassess directly. Copy only into approved clinical systems after review. Existing sample-data restriction remains. No migration.
+
+## V0.4.1 — full scale names and connected visit timeline
+Copied patient summary lists every recorded Doctor assessment by date and time in IST with full pain instrument name and original denominator. Timeline cards use newest-first order in all clinical patient logs and HOD staff profiles. Doctor/HOD summaries remain restricted to their roles; OT/counsellor patient logs show their own discipline using existing role-filtered API. Unscored observations stay neutral. No new migration.
