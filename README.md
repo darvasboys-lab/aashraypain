@@ -93,3 +93,6 @@ Assessment timing review is removed from the dashboard body and accessible from 
 
 ## V0.3.8 — persistent sessions and HOD staff profiles
 Sign out is at the bottom of Settings and asks for confirmation. Test sessions use a rolling 30-day validity, renewed on authenticated startup and periodically while visible, at most once per day per session. Manual sign-out and revocation still terminate access; browser cookie removal or 30 days without renewal requires sign-in. HOD can tap a staff account to inspect the latest 100 account-linked visits and registrations and exact current-day/total counts. This is a server-authorized read-only view, not impersonation; no PIN or hash is exposed, older unauthenticated records remain unattributed. No DB migration. Sample data only; stronger auth and clinical approval required.
+
+## V0.3.9 — staff approval shortcut
+HOD-only S button next to timing notifications and Settings; badge displays the exact pending approval count and is hidden at zero. Staff account list moved into a modal, grouped by status, with the existing read-only profile and approval/revocation controls. Refreshes on sign-in, every 12 seconds while visible, focus and after approval. Uses the existing HOD-authorized API; no migration.
