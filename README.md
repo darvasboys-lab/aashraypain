@@ -45,3 +45,6 @@ AASHRAY migration 0002 adds the six ward groups and 71 beds from the pinned PEWS
 
 ## V0.2.3 — separate mobile dashboard links
 /doctor, /counsellor, /ot and /hod open their corresponding dashboard directly; / retains the demo role directory and HOD preview. Same shared demo password and D1, no extra Worker, no schema change. These routes are navigation only, not role authorization. All routes and assets remain behind the existing demo access gate. Real role authorization and separate identities are required before clinical use.
+
+## V0.2.4 — compact progress, staff settings and CR verification
+Four-digit CR suffixes are TEXT, not numbers. Synthetic examples: Demo Child A 0001, B 0002, C 1003, D 1004. Internal patient and admission IDs are unchanged. Staff profile is role-specific on-device localStorage, and each visit stores a self-reported staff name/designation snapshot; it is not authenticated. Use fictional identities only. Compact header retains a small demo notice, with no large banner; daily progress uses slim bars. Apply AASHRAY migration 0003 before deployment.

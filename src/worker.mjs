@@ -30,7 +30,7 @@ export default {async fetch(req,env){
  if(req.method==='POST'&&req.headers.get('Origin')!==url.origin)return json({error:'Same-origin request required'},403);
  try{
  if(url.pathname==='/api/data'&&req.method==='GET'){
-  const patients=await env.DB.prepare('SELECT a.id,p.name,p.months,a.ward,a.bed FROM admissions a JOIN patients p ON p.id=a.patient_id LEFT JOIN ward_catalog w ON w.name=a.ward LEFT JOIN ward_beds b ON b.ward=a.ward AND b.bed=a.bed WHERE a.discharged_at IS NULL ORDER BY w.display_order,b.sort_index,a.id').all();
+  const patients=await env.DB.prepare('SELECT a.id,p.name,p.months,p.cr_last4 AS crLast4,a.ward,a.bed FROM admissions a JOIN patients p ON p.id=a.patient_id LEFT JOIN ward_catalog w ON w.name=a.ward LEFT JOIN ward_beds b ON b.ward=a.ward AND b.bed=a.bed WHERE a.discharged_at IS NULL ORDER BY w.display_order,b.sort_index,a.id').all();
   const rows=await env.DB.prepare('SELECT admission_id AS id,day,role,score,scale,items,notes,plan,started_at AS start,ended_at AS end,state,staff_id AS staff FROM visits WHERE ended_at IS NOT NULL ORDER BY ended_at,id').all();
   const wards=await env.DB.prepare('SELECT name,display_name,bed_count,display_order FROM ward_catalog ORDER BY display_order').all();
   const beds=await env.DB.prepare('SELECT b.ward,b.bed,b.cubicle,b.sort_index FROM ward_beds b JOIN ward_catalog w ON w.name=b.ward ORDER BY w.display_order,b.sort_index').all();
@@ -39,9 +39,13 @@ export default {async fetch(req,env){
  if(req.method!=='POST')return json({error:'Not found'},404);
  const raw=await req.text();if(raw.length>16000)return json({error:'Request too large'},413);const b=JSON.parse(raw);
  if(url.pathname==='/api/start'){
-  if(!roles.includes(b.role))throw Error('Invalid role');const p=await env.DB.prepare('SELECT a.id,p.name,p.id AS hospital_id FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.id=? AND a.discharged_at IS NULL').bind(b.id).first();
-  if(!p||clean(b.name,100).toLowerCase()!==p.name.toLowerCase()||clean(b.hospitalId,100).toUpperCase()!==p.hospital_id)throw Error('Identifiers do not match');
-  const id=crypto.randomUUID(),start=new Date().toISOString(),staff='Demo '+b.role;
+  if(!roles.includes(b.role))throw Error('Invalid role');const p=await env.DB.prepare('SELECT a.id,p.name,p.cr_last4 AS cr_last4 FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.id=? AND a.discharged_at IS NULL').bind(b.id).first();
+  const cr=clean(b.crLast4,4);
+  if(!/^[0-9]{4}$/.test(cr))throw Error('Enter exactly four CR digits, including leading zeros');
+  if(!p||clean(b.name,100).toUpperCase()!==p.name.toUpperCase()||cr!==p.cr_last4)throw Error('Name and CR number do not match');
+  const staffName=clean(b.staffName,100).toUpperCase(),designation=clean(b.designation,100);
+  if(!staffName||!designation)throw Error('Enter name and designation in Settings first');
+  const id=crypto.randomUUID(),start=new Date().toISOString(),staff=staffName+' · '+designation+' (self-reported demo '+b.role+')';
   await env.DB.batch([env.DB.prepare('INSERT INTO visits(id,admission_id,role,staff_id,started_at) VALUES(?,?,?,?,?)').bind(id,p.id,b.role,staff,start),env.DB.prepare('INSERT INTO audit_events VALUES(?,?,?,?,?)').bind(crypto.randomUUID(),id,'START',staff,start)]);
   return json({id,start});
  }
