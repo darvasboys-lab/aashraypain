@@ -51,3 +51,6 @@ Four-digit CR suffixes are TEXT, not numbers. Synthetic examples: Demo Child A 0
 
 ## V0.2.5 — prefilled designation
 Staff settings prefill Doctor, Counsellor, Occupational Therapist or HOD from the selected dashboard. Previously saved custom designations are retained and the field remains editable. No database migration is needed for this change.
+
+## V0.2.6 — first-launch staff setup and cleaner mobile screens
+Dedicated role links prompt once when a saved local profile is absent. Names are uppercase; Doctor displays the Dr. prefix without duplication. Local profile persists in browser storage until cleared; it is not a staff login. Main screens use short labels and one discreet Test footer. Existing identity validation, authentication gate and sample-data restrictions remain. No new database migration.
