@@ -1,21 +1,16 @@
 import {painScore,roles,states,istDay,allowedScales} from './scoring.mjs';
 import {shortVisitReview,REVIEW_SECONDS,REVIEW_COUNT} from './review.mjs';
+import {getAccount,authRoute} from './auth.mjs';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const json=(obj,status=200)=>Response.json(obj,{status,headers});
 const clean=(v,n)=>{if(typeof v!=='string'||v.length>n)throw Error('Invalid text');return v.trim()};
 export default {async fetch(req,env){
  const url=new URL(req.url);
- // Local mode remains the default; hosted mode is a password-protected fictional demo only.
- if(env.AASHRAY_HOSTED_DEMO==='1'){
-  if(url.protocol!=='https:'||!/^pgich-aashray-demo\.[a-z0-9-]+\.workers\.dev$/.test(url.hostname))return json({error:'Invalid demo host'},403);
-  if(typeof env.DEMO_PASSWORD!=='string'||!/^[a-f0-9]{32,64}$/.test(env.DEMO_PASSWORD))return json({error:'Demo access not configured'},503);
-  const expected='Basic '+btoa('aashray:'+env.DEMO_PASSWORD);
-  const supplied=req.headers.get('Authorization')||'';
-  let diff=supplied.length^expected.length;
-  for(let i=0;i<expected.length;i++)diff|=(supplied.charCodeAt(i)||0)^expected.charCodeAt(i);
-  if(diff!==0)return new Response('Fictional demonstration - sign in to continue.',{status:401,headers:{...headers,'WWW-Authenticate':'Basic realm="AASHRAY fictional demo", charset="UTF-8"'}});
- }
+ // Public login shell; all patient APIs require approved staff sessions in hosted mode.
+ const hosted=env.AASHRAY_HOSTED_DEMO==='1';
+ if(hosted){if(url.protocol!=='https:'||!/^pgich-aashray-demo\.[a-z0-9-]+\.workers\.dev$/.test(url.hostname))return json({error:'Invalid demo host'},403)}
  else if(!['localhost','127.0.0.1','[::1]'].includes(url.hostname))return json({error:'Local fictional prototype only'},403);
+ const legacy=!hosted&&env.TEST_LEGACY_API==='1';
  if(!url.pathname.startsWith('/api/')){
   const rolePages=['/doctor','/counsellor','/ot','/hod'];
   const path=url.pathname.replace(/\/$/,'');
@@ -30,24 +25,29 @@ export default {async fetch(req,env){
  }
  if(req.method==='POST'&&req.headers.get('Origin')!==url.origin)return json({error:'Same-origin request required'},403);
  try{
+ const account=legacy?null:await getAccount(req,env);
+ if(url.pathname.startsWith('/api/auth/')){
+  const path=url.pathname.slice('/api/auth/'.length);
+  if(req.method!=='POST')return json({error:'Method not allowed'},405);
+  const raw=await req.text();if(raw.length>8000)return json({error:'Request too large'},413);
+  return authRoute(req,env,path,JSON.parse(raw),account);
+ }
+ if(!legacy&&!account)return json({error:'Sign in required'},401);
  if(url.pathname==='/api/data'&&req.method==='GET'){
   const patients=await env.DB.prepare('SELECT a.id,p.name,p.months,p.sex,p.cr_last4 AS crLast4,a.ward,a.bed FROM admissions a JOIN patients p ON p.id=a.patient_id LEFT JOIN ward_catalog w ON w.name=a.ward LEFT JOIN ward_beds b ON b.ward=a.ward AND b.bed=a.bed WHERE a.discharged_at IS NULL ORDER BY w.display_order,b.sort_index,a.id').all();
   const rows=await env.DB.prepare('SELECT admission_id AS id,day,role,score,scale,items,notes,plan,started_at AS start,ended_at AS end,state,staff_id AS staff FROM visits WHERE ended_at IS NOT NULL ORDER BY ended_at,id').all();
   const wards=await env.DB.prepare('SELECT name,display_name,bed_count,display_order FROM ward_catalog ORDER BY display_order').all();
   const beds=await env.DB.prepare('SELECT b.ward,b.bed,b.cubicle,b.sort_index FROM ward_beds b JOIN ward_catalog w ON w.name=b.ward ORDER BY w.display_order,b.sort_index').all();
-  return json({patients:patients.results,records:rows.results,wards:wards.results,beds:beds.results,day:istDay(Date.now())});
+  const visible=legacy||account.role==='HOD'?rows.results:rows.results.filter(r=>r.role===account.role||r.role==='Doctor').map(r=>r.role===account.role?r:{id:r.id,day:r.day,role:r.role,score:r.score,scale:r.scale,state:r.state,start:r.start,end:r.end,staff:'',notes:'',plan:''});
+  return json({patients:patients.results,records:visible,wards:wards.results,beds:beds.results,day:istDay(Date.now())});
  }
  if(req.method!=='POST')return json({error:'Not found'},404);
  const raw=await req.text();if(raw.length>16000)return json({error:'Request too large'},413);const b=JSON.parse(raw);
+ if(account){b.role=account.role;b.staffName=account.name;b.designation=account.designation;}
  if(url.pathname==='/api/hod-review'){
-  const secret=env.HOD_REVIEW_PASSWORD;
-  if(typeof secret!=='string'||secret.length<16||secret===env.DEMO_PASSWORD)return json({error:'HOD review passcode not configured'},503);
-  const supplied=typeof b.passcode==='string'?b.passcode:'';
-  let diff=supplied.length^secret.length;
-  for(let i=0;i<secret.length;i++)diff|=(supplied.charCodeAt(i)||0)^secret.charCodeAt(i);
-  if(diff!==0)return json({error:'Incorrect HOD review passcode'},403);
+  if(!account||account.role!=='HOD')return json({error:'HOD only'},403);
   const day=istDay(Date.now());
-  const rows=await env.DB.prepare("SELECT v.admission_id AS id,v.role,v.staff_id AS staff,v.started_at AS start,v.ended_at AS end,v.state,a.ward,a.bed,p.name FROM visits v JOIN admissions a ON a.id=v.admission_id JOIN patients p ON p.id=a.patient_id WHERE v.day=? AND v.state='Completed' AND v.role IN ('OT','Counsellor') ORDER BY v.ended_at,v.id").bind(day).all();
+  const rows=await env.DB.prepare("SELECT v.admission_id AS id,v.role,v.staff_id AS staff,v.staff_account_id AS accountId,v.started_at AS start,v.ended_at AS end,v.state,a.ward,a.bed,p.name FROM visits v JOIN admissions a ON a.id=v.admission_id JOIN patients p ON p.id=a.patient_id WHERE v.day=? AND v.state='Completed' AND v.role IN ('OT','Counsellor') ORDER BY v.ended_at,v.id").bind(day).all();
   return json({day,seconds:REVIEW_SECONDS,count:REVIEW_COUNT,alerts:shortVisitReview(rows.results)});
  }
  if(url.pathname==='/api/register'){
@@ -67,7 +67,7 @@ export default {async fetch(req,env){
    await env.DB.batch([
     env.DB.prepare('INSERT INTO patients(id,name,months,cr_last4,sex) VALUES(?,?,?,?,?)').bind(patientId,name,months,cr,b.sex),
     env.DB.prepare('INSERT INTO admissions(id,patient_id,ward,bed,admitted_at) VALUES(?,?,?,?,?)').bind(admissionId,patientId,ward,bed,now),
-    env.DB.prepare('INSERT INTO admission_registration(admission_id,staff_role,staff_name,designation,registered_at) VALUES(?,?,?,?,?)').bind(admissionId,b.role,staffName,designation,now)
+    env.DB.prepare('INSERT INTO admission_registration(admission_id,staff_role,staff_name,designation,registered_at,staff_account_id) VALUES(?,?,?,?,?,?)').bind(admissionId,b.role,staffName,designation,now,account?.id||null)
    ]);
   }catch(e){
    if(await occupied())return json({error:'Bed already registered by another staff member. Return to the list.'},409);
@@ -83,12 +83,13 @@ export default {async fetch(req,env){
   if(!p||clean(b.name,100).toUpperCase().replace(/\s+/g,' ')!==p.name.toUpperCase().replace(/\s+/g,' ')||cr!==p.cr_last4)throw Error('Name and CR number do not match');
   const staffName=clean(b.staffName,100).toUpperCase(),designation=clean(b.designation,100);
   if(!staffName||!designation)throw Error('Enter name and designation in Settings first');
-  const id=crypto.randomUUID(),start=new Date().toISOString(),staff=staffName+' · '+designation+' (self-reported demo '+b.role+')';
-  await env.DB.batch([env.DB.prepare('INSERT INTO visits(id,admission_id,role,staff_id,started_at) VALUES(?,?,?,?,?)').bind(id,p.id,b.role,staff,start),env.DB.prepare('INSERT INTO audit_events VALUES(?,?,?,?,?)').bind(crypto.randomUUID(),id,'START',staff,start)]);
+  const id=crypto.randomUUID(),start=new Date().toISOString(),staff=staffName+' · '+designation+(account?'':' (self-reported demo '+b.role+')');
+  await env.DB.batch([env.DB.prepare('INSERT INTO visits(id,admission_id,role,staff_id,started_at,staff_account_id) VALUES(?,?,?,?,?,?)').bind(id,p.id,b.role,staff,start,account?.id||null),env.DB.prepare('INSERT INTO audit_events VALUES(?,?,?,?,?)').bind(crypto.randomUUID(),id,'START',staff,start)]);
   return json({id,start});
  }
  if(url.pathname==='/api/finish'){
   const v=await env.DB.prepare('SELECT * FROM visits WHERE id=?').bind(b.visitId).first();if(!v||v.ended_at)return json({error:'Unknown or already completed visit'},409);
+  if(account&&(v.staff_account_id!==account.id||v.role!==account.role))return json({error:'Only the original assessor may finish this visit'},403);
   if(!states.includes(b.state))throw Error('Invalid outcome');const notes=clean(b.notes,4000),plan=clean(b.plan,4000),done=b.state==='Completed';if((!done||v.role!=='Doctor')&&!notes)throw Error('Observations or reason required');
   const scored=done&&v.role==='Doctor';const scale=scored?b.scale:null;
   if(scored){const p=await env.DB.prepare('SELECT p.months FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.id=?').bind(v.admission_id).first();if(!p||!allowedScales(p.months).includes(scale))throw Error('Scale is not available for this age group');}
