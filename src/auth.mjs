@@ -1,4 +1,6 @@
 // Test-environment staff authentication. A four-digit PIN is not sufficient for clinical deployment.
+export const SESSION_SECONDS=30*24*60*60;
+const RENEW_AFTER_MS=24*60*60*1000;
 const enc=new TextEncoder();
 const hex=b=>Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,'0')).join('');
 const randomHex=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -29,7 +31,12 @@ export async function getAccount(req,env){
 }
 export async function authRoute(req,env,path,b,account){
  if(!okKey(env))return response({error:'Staff login not configured'},503);
- if(path==='session')return response({account});
+ if(path==='session'){
+  if(!account)return response({account:null});
+  const token=cookie(req),hash=await digest(token),now=Date.now(),expires=now+SESSION_SECONDS*1000;
+  const renewed=await env.DB.prepare("UPDATE staff_sessions SET expires_at=? WHERE token_hash=? AND expires_at>? AND expires_at<? AND account_id=? AND EXISTS(SELECT 1 FROM staff_accounts WHERE id=? AND status='approved')").bind(expires,hash,now,expires-RENEW_AFTER_MS,account.id,account.id).run();
+  return response({account},200,renewed.meta.changes?{'Set-Cookie':cookieHeader(req,token,SESSION_SECONDS)}:{});
+ }
  if(path==='signup'||path==='login'){
   const user=username(b.username),pin=b.pin,ip=req.headers.get('CF-Connecting-IP')||'local';
   if(!await limit(env,'ip:'+path+':'+await digest(ip),path==='signup'?12:40,15))return response({error:'Too many attempts. Try later.'},429);
@@ -46,7 +53,7 @@ export async function authRoute(req,env,path,b,account){
   const h=await pinHash(pin,a?.salt||'00000000000000000000000000000000',env);
   if(!a||!same(h,a.pin_hash))return response({error:'Incorrect username or PIN'},401);
   if(a.status!=='approved')return response({error:a.status==='pending'?'Account awaiting approval':'Account access revoked'},403);
-  const token=randomHex(32),age=12*60*60;
+  const token=randomHex(32),age=SESSION_SECONDS;
   await env.DB.batch([env.DB.prepare('DELETE FROM staff_sessions WHERE expires_at<=?').bind(Date.now()),env.DB.prepare('INSERT INTO staff_sessions(token_hash,account_id,expires_at) VALUES(?,?,?)').bind(await digest(token),a.id,Date.now()+age*1000)]);
   return response({account:publicAccount(a)},200,{'Set-Cookie':cookieHeader(req,token,age)});
  }
@@ -59,6 +66,19 @@ export async function authRoute(req,env,path,b,account){
   if(account.role!=='HOD')return response({error:'HOD only'},403);
   const rows=await env.DB.prepare("SELECT id,username,name,role,designation,status,created_at,approved_at FROM staff_accounts WHERE role<>'HOD' ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,name").all();
   return response({staff:rows.results});
+ }
+ if(path==='staff-profile'){
+  if(account.role!=='HOD')return response({error:'HOD only'},403);
+  if(typeof b.id!=='string'||b.id.length>100)return response({error:'Invalid account'},400);
+  const target=await env.DB.prepare("SELECT id,username,name,role,designation,status,created_at,approved_at FROM staff_accounts WHERE id=? AND role<>'HOD'").bind(b.id).first();
+  if(!target)return response({error:'Staff account not found'},404);
+  const day=new Date(Date.now()+19800000).toISOString().slice(0,10);
+  const visits=await env.DB.prepare("SELECT v.id AS visitId,v.admission_id AS patientId,v.day,v.started_at AS start,v.ended_at AS end,v.role,v.state,v.scale,v.score,v.notes,v.plan,a.ward,a.bed,p.name FROM visits v JOIN admissions a ON a.id=v.admission_id JOIN patients p ON p.id=a.patient_id WHERE v.staff_account_id=? ORDER BY v.started_at DESC,v.id DESC LIMIT 100").bind(target.id).all();
+  const registrations=await env.DB.prepare("SELECT r.registered_at AS time,a.ward,a.bed,p.name FROM admission_registration r JOIN admissions a ON a.id=r.admission_id JOIN patients p ON p.id=a.patient_id WHERE r.staff_account_id=? ORDER BY r.registered_at DESC LIMIT 100").bind(target.id).all();
+  const summary=await env.DB.prepare("SELECT COUNT(*) AS completed,COUNT(DISTINCT admission_id) AS patients FROM visits WHERE staff_account_id=? AND day=? AND state='Completed'").bind(target.id,day).first();
+  const totals=await env.DB.prepare("SELECT COUNT(*) AS visits FROM visits WHERE staff_account_id=?").bind(target.id).first();
+  const regTotal=await env.DB.prepare("SELECT COUNT(*) AS registrations FROM admission_registration WHERE staff_account_id=?").bind(target.id).first();
+  return response({profile:target,day,summary:{...summary,...totals,...regTotal},visits:visits.results,registrations:registrations.results});
  }
  if(path==='staff-action'){
   if(account.role!=='HOD')return response({error:'HOD only'},403);

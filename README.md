@@ -90,3 +90,6 @@ Registration link reads New user? Create account. HOD registration explains one-
 
 ## V0.3.7 — HOD notification bell
 Assessment timing review is removed from the dashboard body and accessible from a header bell beside Settings only for authenticated HOD accounts. The badge counts current-day flagged staff patterns; zero hides the badge. Tap to view the existing review details. Server-side HOD authorization and threshold rules unchanged. No new database migration.
+
+## V0.3.8 — persistent sessions and HOD staff profiles
+Sign out is at the bottom of Settings and asks for confirmation. Test sessions use a rolling 30-day validity, renewed on authenticated startup and periodically while visible, at most once per day per session. Manual sign-out and revocation still terminate access; browser cookie removal or 30 days without renewal requires sign-in. HOD can tap a staff account to inspect the latest 100 account-linked visits and registrations and exact current-day/total counts. This is a server-authorized read-only view, not impersonation; no PIN or hash is exposed, older unauthenticated records remain unattributed. No DB migration. Sample data only; stronger auth and clinical approval required.
