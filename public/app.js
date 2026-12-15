@@ -207,38 +207,51 @@ function visitThread(rows,showPatient=false){
   return `<li class="thread-item thread-${tone}"><div class="thread-date">${esc(date)}${i===0?' · Latest':''}</div><article class="thread-card"><div class="thread-head"><div><strong>${esc(roleNames[v.role]||v.role)}</strong>${staff?`<small>${esc(staff)}</small>`:''}${showPatient?`<small>${esc(v.name)} · ${esc(wardName(v.ward))} · Bed ${esc(v.bed)}</small>`:''}</div><span class="thread-state">${esc(v.state||'Unfinished')}</span></div>${pain?`<div class="thread-score"><strong>${pain.label}</strong><span>${esc(fullPainScale(v.scale))}<small>${esc(painCategory(v.score))}</small></span></div>`:''}<p class="thread-time">${v.start?datefmt(v.start)+' IST':'Start not recorded'}${v.end?' – '+datefmt(v.end)+' IST':''}${Number.isFinite(elapsed)&&elapsed>=0?' · '+elapsed+' s':''}</p>${v.notes?`<p class="thread-note"><strong>Findings:</strong> ${esc(v.notes)}</p>`:''}${v.plan?`<p class="thread-note"><strong>Plan:</strong> ${esc(v.plan)}</p>`:''}</article></li>`;
  }).join('')+'</ol>';
 }
-function buildPatientSummary(p,allRecords,today){
+function clinicalDate(value){
+ if(!value)return '';
+ const date=new Date(value);if(!Number.isFinite(date.getTime()))return '';
+ return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',day:'2-digit',month:'2-digit',year:'numeric'}).format(date);
+}
+function summaryDemographics(p){
+ const years=Math.floor(p.months/12),months=p.months%12;
+ const a=Number.isInteger(p.months)&&p.months>=0?(years?(years+'-year'+(months?' '+months+'-month':'')+'-old'):(p.months===0?'under 1 month old':p.months+'-month-old')):'';
+ return [a,p.sex==='M'?'male':p.sex==='F'?'female':''].filter(Boolean).join('/');
+}
+function clinicalScore(r){return fullPainScale(r.scale)+' '+recordedPain(r).label+' ('+(r.score===0?'no pain':r.score<=3?'mild pain':'moderate to severe pain')+')'}
+function buildPatientSummary(p,allRecords,today,dischargePlanned=false){
  const doctor=allRecords.filter(r=>r.id===p.id&&r.role==='Doctor'&&r.day).slice().sort((a,b)=>a.day.localeCompare(b.day)||String(a.end||'').localeCompare(String(b.end||'')));
- const valid=doctor.filter(r=>recordedPain(r));
- const first=valid[0],last=valid.at(-1);
- const lines=['AASHRAY – Pain and comfort summary', 'Patient: '+p.name+' | CR (last 4): '+(p.crLast4||'Not recorded')+' | '+demographics(p)+' | '+wardName(p.ward)+' · Bed '+p.bed, 'Admission / registration date: '+(summaryDay(p.admittedAt)||'Not recorded')+'.'];
- if(!first){lines.push('Initial pain profile: No valid completed pain assessment has been recorded.','Pain course: Not assessable from available records.');}
- else{
-  lines.push('Initial documented pain profile ('+(summaryDay(first.day)||first.day)+'): '+summaryScore(first)+'.'+(first.notes?' Documented findings: '+first.notes:''));
-  const days=[...new Set(doctor.map(r=>r.day))];
-  const course=days.map(day=>{
-   const entries=doctor.filter(r=>r.day===day);
-   return (summaryDay(day)||day)+':\n'+entries.map(r=>'  '+(r.end?datefmt(r.end)+' IST — ':'')+(recordedPain(r)?summaryScore(r):(r.state||'Not completed')+'; no valid pain score recorded')).join('\n');
-  });
-  lines.push('Date-wise pain course (all recorded assessments; dates without records are not assumed pain-free):\n'+course.join('\n'));
-  const latestEvent=doctor.at(-1);
-  lines.push('Latest recorded pain status ('+(summaryDay(last.day)||last.day)+'): '+summaryScore(last)+'.'+(last.notes?' Documented findings: '+last.notes:'')+(last.plan?' Documented care plan: '+last.plan:''));
-  if(valid.length===1)lines.push('Trend: Only one valid score is available; improvement or deterioration cannot yet be established.');
-  else if(first.scale!==last.scale)lines.push('Trend: Initial recorded category: '+painCategory(first.score)+'; latest recorded category: '+painCategory(last.score)+'. Different pain instruments were used; numerical change is not directly comparable.');
-  else if(last.score<first.score)lines.push('Trend: Recorded pain improved from '+summaryScore(first)+' to '+summaryScore(last)+'.');
-  else if(last.score>first.score)lines.push('Trend: Recorded pain increased from '+summaryScore(first)+' to '+summaryScore(last)+'.');
-  else lines.push('Trend: Initial and latest recorded pain scores are unchanged ('+summaryScore(last)+').');
-  if(last.day!==today||latestEvent.state!=='Completed'||!recordedPain(latestEvent))lines.push('Current-day assessment: '+(latestEvent.day===today&&latestEvent.state!=='Completed'?latestEvent.state:'No latest valid completed score for today')+'. The last available pain score must not be interpreted as a current examination.');
+ const valid=doctor.filter(r=>recordedPain(r)),first=valid[0],last=valid.at(-1),admitted=clinicalDate(p.admittedAt),dem=summaryDemographics(p);
+ const intro='The patient '+p.name+(p.crLast4?', CR number '+p.crLast4:'')+(dem?', '+dem:'')+', was admitted to the '+wardName(p.ward)+(admitted?' on '+admitted:'');
+ const parts=[];
+ if(first&&clinicalDate(first.day)===admitted)parts.push(intro+' with an initial documented pain profile of '+clinicalScore(first)+'.');
+ else{parts.push(intro+'.');parts.push(first?'The initial documented pain profile on '+clinicalDate(first.day)+' was '+clinicalScore(first)+'.':'No completed pain score has been documented.')}
+ for(const r of doctor){
+  if(r===first)continue;
+  parts.push('On '+clinicalDate(r.day)+', '+(recordedPain(r)?'the pain score was '+clinicalScore(r):'pain assessment was '+(r.state||'not completed').toLowerCase()+' with no valid score')+'.');
  }
- if(p.dischargedAt)lines.push('Discharge: Documented on '+(summaryDay(p.dischargedAt)||'date unavailable')+'. The latest documented pain status is shown above; overall discharge fitness requires clinical review.');
- else lines.push('Discharge status: Active admission; discharge not documented. If discharge is planned, confirm clinical readiness and document the discharge plan separately.');
- lines.push('Draft generated from documented AASHRAY assessments. Verify before including in the clinical record.');
- return {text:lines.join('\n\n'),first,last};
+ if(last){
+  const latestEvent=doctor.at(-1),date=clinicalDate(last.day);
+  if(p.dischargedAt)parts.push('Finally, the patient was discharged on '+(clinicalDate(p.dischargedAt)||'the documented discharge date')+' with the last documented pain score of '+clinicalScore(last)+' on '+date+'.');
+  else if(dischargePlanned)parts.push('Finally, the patient is being discharged with the last documented pain score of '+clinicalScore(last)+' on '+date+'.');
+  else parts.push('At the latest documented assessment on '+date+', the pain score was '+clinicalScore(last)+'.');
+  if(!p.dischargedAt&&!dischargePlanned&&(last.day!==today||latestEvent!==last))parts.push('No more recent valid pain score has been documented.');
+ }else if(p.dischargedAt)parts.push('The patient was discharged on '+(clinicalDate(p.dischargedAt)||'the documented discharge date')+' without a documented pain score.');
+ else if(dischargePlanned)parts.push('The patient is being discharged without a documented pain score.');
+ return {text:parts.join(' ').replace(/\s+/g,' ').trim(),first,last};
 }
 function patientSummaryCard(p,rr){
  const s=buildPatientSummary(p,rr,demoDay);
  const chip=r=>r?'<span class="summary-pain-chip pain-'+recordedPain(r).tone+'">'+esc(r.scale+' '+recordedPain(r).label)+'</span>':'<span class="summary-pain-chip pain-pending">Not recorded</span>';
- return '<section class="card patient-summary-card"><h3>Patient summary</h3><div class="summary-course"><div><small>Initial documented pain</small>'+chip(s.first)+'</div><span class="summary-arrow" aria-hidden="true">→</span><div><small>Latest recorded pain</small>'+chip(s.last)+'</div></div><p class="quiet">Copy-ready clinical draft · based on recorded assessments only</p><pre class="patient-summary-text">'+esc(s.text)+'</pre><button type="button" class="primary summary-copy" onclick="copyPatientSummary()">Copy patient summary</button><p id="summary-copy-status" class="quiet" role="status"></p><textarea id="summary-copytext" readonly hidden aria-label="Patient summary for manual copying">'+esc(s.text)+'</textarea></section>';
+ return '<section class="card patient-summary-card"><h3>Patient summary</h3><div class="summary-course"><div><small>Initial documented pain</small>'+chip(s.first)+'</div><span class="summary-arrow" aria-hidden="true">→</span><div><small>Latest recorded pain</small>'+chip(s.last)+'</div></div>'+(!p.dischargedAt?'<label class="summary-discharge-option"><input type="checkbox" id="summary-discharge" onchange="updateSummaryWording()"> Prepare discharge summary</label>':'')+'<p id="summary-paragraph" class="patient-summary-text">'+esc(s.text)+'</p><button type="button" class="primary summary-copy" onclick="copyPatientSummary()">Copy patient summary</button><p id="summary-copy-status" class="quiet" role="status"></p><textarea id="summary-copytext" readonly hidden aria-label="Patient summary for manual copying">'+esc(s.text)+'</textarea></section>';
+}
+function updateSummaryWording(){
+ if(!['Doctor','HOD'].includes(signedAccount?.role))return;
+ const p=patient();if(!p)return;
+ const checked=!!document.querySelector('#summary-discharge')?.checked;
+ const s=buildPatientSummary(p,records,demoDay,checked);
+ document.querySelector('#summary-paragraph').textContent=s.text;
+ document.querySelector('#summary-copytext').value=s.text;
+ document.querySelector('#summary-copy-status').textContent='';
 }
 async function copyPatientSummary(){
  const t=document.querySelector('#summary-copytext'),msg=document.querySelector('#summary-copy-status');

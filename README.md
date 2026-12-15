@@ -102,3 +102,6 @@ Doctor and HOD patient-name clicks and View journey show history plus copy-ready
 
 ## V0.4.1 — full scale names and connected visit timeline
 Copied patient summary lists every recorded Doctor assessment by date and time in IST with full pain instrument name and original denominator. Timeline cards use newest-first order in all clinical patient logs and HOD staff profiles. Doctor/HOD summaries remain restricted to their roles; OT/counsellor patient logs show their own discipline using existing role-filtered API. Unscored observations stay neutral. No new migration.
+
+## V0.4.2 — clinical paragraph summary
+Copied summary is a single clinical paragraph starting with patient name, CR suffix presented as CR number, age/sex, ward and admission date (DD/MM/YYYY), then each actual pain score using the full scale name, without timestamps, colour labels, boilerplate or headings. The optional Prepare discharge summary checkbox only changes narrative wording; it does not discharge a patient or free a bed. Without that selection the paragraph states the latest recorded assessment; documented discharge timestamps are honoured if available. No database migration.
