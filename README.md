@@ -144,3 +144,6 @@ Each ward directory tile fills vertically from the bottom in a translucent slate
 
 ## V0.5.5 — approved compact ward occupancy bar
 Replaces the full-tile waterline with a four-pixel rounded slate-blue progress indicator at the bottom of each ward button. Only ward names are visually shown on collapsed tiles; exact occupied/capacity counts remain available to assistive technology, in the selected ward panel, and in the overall directory header. The indicator automatically fills or drains horizontally based on actual occupied bed positions. Shared directory for all four roles; no clinical or database changes.
+
+## V0.5.6 — staff title cleanup
+Normalize leading Dr/Dr. prefixes at registration and display, including repeated and no-space variants, without treating names such as Dravid as titles. Doctor retains one automatic prefix; other roles retain a single explicitly entered prefix. Existing account and visit records are not rewritten; header, account settings, staff list, profiles and visit displays normalize names on rendering. No migration.

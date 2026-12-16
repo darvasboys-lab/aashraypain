@@ -6,6 +6,7 @@ const hex=b=>Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,'0')).joi
 const randomHex=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
 const digest=async s=>hex(await crypto.subtle.digest('SHA-256',enc.encode(s)));
 const same=(a,b)=>{let d=a.length^b.length;for(let i=0;i<b.length;i++)d|=(a.charCodeAt(i)||0)^b.charCodeAt(i);return d===0};
+const formatStaffName=(name,r)=>{const upper=String(name||'').trim().replace(/\s+/g,' ').toUpperCase();const prefix=/^(?:DR(?:\.\s*|\s+|$))+/i;const titled=prefix.test(upper);const base=upper.replace(prefix,'').trim();return base?((r==='Doctor'||titled)?'Dr. '+base:base):''};
 const publicAccount=a=>({id:a.id,username:a.username,name:a.name,role:a.role,designation:a.designation,status:a.status});
 const username=s=>typeof s==='string'?s.trim().toLowerCase():'';
 const pinValid=s=>typeof s==='string'&&/^[0-9]{4}$/.test(s);
@@ -43,7 +44,7 @@ export async function authRoute(req,env,path,b,account){
   if(!await limit(env,'ip:'+path+':'+await digest(ip),path==='signup'?12:40,15))return response({error:'Too many attempts. Try later.'},429);
   if(!validUser(user)||!(pinValid(pin)||(path==='login'&&legacyPasswordValid(pin))))return response({error:'Enter a valid username and four-digit PIN.'},400);
   if(path==='signup'){
-   const role=b.role,name=typeof b.name==='string'?b.name.trim().toUpperCase():'',designation=typeof b.designation==='string'?b.designation.trim():'';
+   const role=b.role,name=typeof b.name==='string'?formatStaffName(b.name,role):'',designation=typeof b.designation==='string'?b.designation.trim():'';
    if(!['Doctor','Counsellor','OT','HOD'].includes(role)||!name||name.length>95||!designation||designation.length>100)return response({error:'Enter name and designation'},400);
    const salt=randomHex(16),hash=await pinHash(pin,salt,env);
    try{await env.DB.prepare("INSERT INTO staff_accounts(id,username,name,role,designation,salt,pin_hash,status,created_at) VALUES(?,?,?,?,?,?,?,'pending',?)").bind(crypto.randomUUID(),user,name,role,designation,salt,hash,new Date().toISOString()).run()}catch(e){if(/unique/i.test(String(e.message)))return response({error:'Username unavailable'},409);throw e}
