@@ -117,3 +117,6 @@ Share only the hosted Worker root URL. First-time browsers select Doctor, OT, Co
 
 ## V0.4.6 — HOD Remove User
 HOD may permanently remove pending, approved or revoked non-HOD users from active staff groups. Removed identities appear in a read-only history group; usernames remain reserved. Their sessions are deleted and ordinary approval cannot restore the account. Clinical visits, registrations and audit data retain the original staff identity. Removal records the HOD ID and timestamp. Apply migration 0008 to AASHRAY D1 before deploying the hosted Worker. No PEWS changes. The static preview simulates removal without touching D1.
+
+## V0.4.7 — Ward-first bed directory
+All six ward names remain visible. Selecting a ward reveals only its beds; tapping again collapses them. Selection is independent of the existing patient-list filter and survives routine refreshes and return from registration. Vacant beds show the bed identifier only and register on tap; occupied beds retain patient names, clinical pain labels and existing actions. Raised glass press styling honors reduced-motion preferences. No database or assessment logic changes.

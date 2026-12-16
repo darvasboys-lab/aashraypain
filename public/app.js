@@ -1,7 +1,7 @@
 
 'use strict';
 const roles=['Doctor','Counsellor','OT'], titles={Doctor:'Pain & comfort',Counsellor:'Psychosocial',OT:'Functional status'}; let demoDay='';
-let patients=[], wards=[], beds=[], registrationBed=null, lastSnapshot='', refreshing=false, afterProfileSave=null;
+let patients=[], wards=[], beds=[], registrationBed=null, bedDirectoryWard=null, lastSnapshot='', refreshing=false, afterProfileSave=null;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const datefmt=t=>new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).format(new Date(t));
 const age=p=>p.months<12?p.months+' mo':Math.floor(p.months/12)+' yr';
@@ -33,7 +33,7 @@ async function api(path,body){if(globalThis.AASHRAY_PREVIEW)return globalThis.AA
 function applyData(d){patients=d.patients;records=d.records;wards=d.wards;beds=d.beds;demoDay=d.day;lastSnapshot=JSON.stringify(d)}
 async function load(){applyData(await api('data'))}
 function canRefresh(){return !!signedAccount&&screen==='list'&&!document.hidden&&!document.querySelector('#settings-dialog').open&&document.activeElement?.tagName!=='SELECT'&&document.activeElement?.id!=='review-pass'&&!hodReviewBusy}
-async function refreshShared(){if(refreshing||!canRefresh())return;refreshing=true;const accountId=signedAccount?.id;try{const d=await api('data');if(signedAccount?.id===accountId&&canRefresh()&&JSON.stringify(d)!==lastSnapshot){const wasOpen=document.querySelector('.bed-master')?.open;applyData(d);render();if(wasOpen)document.querySelector('.bed-master').open=true}}catch{}finally{refreshing=false}}
+async function refreshShared(){if(refreshing||!canRefresh())return;refreshing=true;const accountId=signedAccount?.id;try{const d=await api('data');if(signedAccount?.id===accountId&&canRefresh()&&JSON.stringify(d)!==lastSnapshot){applyData(d);render()}}catch{}finally{refreshing=false}}
 const daily=(id,r)=>records.filter(x=>x.id===id&&x.day===demoDay&&x.role===r).at(-1);
 const complete=(id,r)=>daily(id,r)?.state==='Completed';const patient=()=>patients.find(p=>p.id===pid);
 function roleChip(id,r){let x=daily(id,r);return x?.state==='Completed'?pill(r==='Doctor'?color(x.score):'gray',r+': '+(r==='Doctor'?x.score+'/'+(x.scale==='NIPS'?7:10):'Seen · score pending')):pill('gray',r+': '+(x?.state||'Pending'))}
@@ -47,7 +47,7 @@ async function switchRole(r){
  if(![...roles,'HOD'].includes(r)||r===role)return;
  if((visit||screen==='register')&&!confirm('Leave the unfinished sample entry?'))return;
  closeStaffProfile();closeStaffAccounts();const d=document.querySelector('#review-dialog');if(d.open)d.close();
- role=r;signedAccount=globalThis.AASHRAY_PREVIEW.account(r);screen='list';visit=null;pid=null;registrationBed=null;ward='All wards';hodReviewData=null;staffList=[];staffLoaded=false;staffError='';await load();render();paintReview();paintStaffAccounts();if(r==='HOD'){await fetchReview(true);await loadStaff(true)}
+ role=r;signedAccount=globalThis.AASHRAY_PREVIEW.account(r);screen='list';visit=null;pid=null;registrationBed=null;bedDirectoryWard=null;ward='All wards';hodReviewData=null;staffList=[];staffLoaded=false;staffError='';await load();render();paintReview();paintStaffAccounts();if(r==='HOD'){await fetchReview(true);await loadStaff(true)}
 }
 const wardName=w=>wards.find(x=>x.name===w)?.display_name||w;
 function vacantBeds(w){return beds.filter(b=>(!w||w==='All wards'||b.ward===w)&&!patients.some(p=>p.ward===b.ward&&p.bed===b.bed))}
@@ -105,11 +105,29 @@ function occupiedBedTile(p,b){
  return `<button class="bed-tile occupied pain-${s.tone}" title="${esc(s.detail)}" aria-label="${esc(b.bed+' '+p.name+' '+s.detail)}" onclick="${role==='HOD'?'history':'begin'}('${esc(p.id)}')"><strong>${esc(b.bed)}</strong><small class="tile-name">${esc(p.name.toUpperCase())}</small><span class="tile-pain">${esc(s.label)}</span></button>`;
 }
 function bedPainLegend(){return '<div class="bed-pain-legend" aria-label="Pain colour legend"><span class="legend-none">0</span><span class="legend-mild">1–3</span><span class="legend-raised">4–6</span><span class="legend-high">7+</span><span class="legend-pending">Pending</span><span class="legend-empty">Vacant</span></div>'}
+function selectBedWard(index){
+ const w=wards[index];if(!w)return;
+ bedDirectoryWard=bedDirectoryWard===w.name?null:w.name;
+ const el=document.querySelector('#bed-directory');if(!el)return;
+ el.outerHTML=renderBedMap();
+ document.querySelector('#bed-ward-button-'+index)?.focus({preventScroll:true});
+}
 function renderBedMap(){
- const selected=wards.filter(w=>ward==='All wards'||w.name===ward);
- const total=selected.reduce((n,w)=>n+w.bed_count,0);
- const occupied=beds.filter(b=>selected.some(w=>w.name===b.ward)&&patients.some(p=>p.ward===b.ward&&p.bed===b.bed)).length;
- return `<details class="card bed-master" ${ward!=='All wards'?'open':''}><summary>Bed directory · ${occupied}/${total} occupied</summary>${bedPainLegend()}<p class="quiet bed-pain-note">Today's doctor pain score · Tap + Add on a vacant bed.</p>${selected.map(w=>{const wb=beds.filter(b=>b.ward===w.name);const groups=[...new Set(wb.map(b=>b.cubicle||''))];return `<section class="bed-ward"><div class="row space"><strong>${esc(w.display_name)}</strong><small>${wb.filter(b=>patients.some(p=>p.ward===b.ward&&p.bed===b.bed)).length}/${w.bed_count} occupied</small></div>${groups.map(g=>`<div class="bed-group">${g?`<small>Cubicle ${esc(g)}</small>`:''}<div class="bed-grid">${wb.filter(b=>(b.cubicle||'')===g).map(b=>{const p=patients.find(p=>p.ward===b.ward&&p.bed===b.bed);return p?occupiedBedTile(p,b):`<button class="bed-tile empty" onclick="openRegistration(${beds.indexOf(b)})"><strong>${esc(b.bed)}</strong><small>+ Add</small></button>`}).join('')}</div></div>`).join('')}</section>`}).join('')}</details>`;
+ const total=beds.length;
+ const occupied=beds.filter(b=>patients.some(p=>p.ward===b.ward&&p.bed===b.bed)).length;
+ const selected=wards.find(w=>w.name===bedDirectoryWard);
+ const options=wards.map((w,i)=>{
+  const n=beds.filter(b=>b.ward===w.name&&patients.some(p=>p.ward===b.ward&&p.bed===b.bed)).length;
+  const active=w.name===bedDirectoryWard;
+  return `<button type="button" id="bed-ward-button-${i}" class="ward-tile${active?' active':''}" aria-expanded="${active}" aria-controls="bed-ward-panel" onclick="selectBedWard(${i})"><span class="ward-tile-title">${esc(w.display_name)}</span><span class="ward-tile-count">${n}/${w.bed_count} occupied</span></button>`;
+ }).join('');
+ let panel='';
+ if(selected){
+  const wb=beds.filter(b=>b.ward===selected.name);
+  const groups=[...new Set(wb.map(b=>b.cubicle||''))];
+  panel=`<div class="bed-ward"><div class="row space"><strong>${esc(selected.display_name)}</strong><small>${wb.filter(b=>patients.some(p=>p.ward===b.ward&&p.bed===b.bed)).length}/${selected.bed_count} occupied</small></div>${bedPainLegend()}<p class="quiet bed-pain-note">Tap a vacant bed to register a patient, or an occupied bed to open their record.</p>${groups.map(g=>`<div class="bed-group">${g?`<small>Cubicle ${esc(g)}</small>`:''}<div class="bed-grid">${wb.filter(b=>(b.cubicle||'')===g).map(b=>{const p=patients.find(p=>p.ward===b.ward&&p.bed===b.bed);return p?occupiedBedTile(p,b):`<button type="button" class="bed-tile empty" aria-label="${esc('Vacant bed '+b.bed+' · '+selected.display_name+' · Register patient')}" onclick="openRegistration(${beds.indexOf(b)})"><strong>${esc(b.bed)}</strong></button>`}).join('')}</div></div>`).join('')}</div>`;
+ }
+ return `<section id="bed-directory" class="card bed-master" aria-labelledby="bed-directory-title"><div class="row space"><h3 id="bed-directory-title">Bed directory</h3><small>${occupied}/${total} occupied</small></div><div class="ward-picker" aria-label="Select ward">${options}</div><div id="bed-ward-panel"${selected?'':' hidden'}>${panel}</div>${selected?'':'<p class="quiet ward-picker-hint">Select a ward to view its beds.</p>'}</section>`;
 }
 function render(){nav();let el=document.querySelector('#app');if(screen==='register')return renderRegistration(el);if(screen==='visit')return renderVisit(el);if(screen==='history')return renderHistory(el);let ps=patients.filter(p=>ward==='All wards'||p.ward===ward);let rows=role==='HOD'?ps:[...ps].sort((a,b)=>Number(complete(a.id,role))-Number(complete(b.id,role)));el.innerHTML=`<div class="row space"><div><h2 style="margin:0">${role==='HOD'?'Daily overview':titles[role]+' rounds'}</h2><small>${esc(demoDay)}</small></div><div style="min-width:125px"><select aria-label="Ward" onchange="ward=this.value;render()">${[{name:'All wards',display_name:'All wards'},...wards].map(w=>`<option value="${esc(w.name)}" ${ward===w.name?'selected':''}>${esc(w.display_name)}</option>`).join('')}</select></div></div>${renderProgress(ps)}<button type="button" class="primary add-patient" onclick="showAddPatient()">＋ Add patient</button>${renderBedMap()}<h3 style="margin:18px 0 6px">Patient list · ${rows.length}</h3>${rows.length?'':'<p class="quiet">No patients yet. Tap + Add patient to register.</p>'}${rows.map(p=>`<div class="card patient"><div><small>${esc(wardName(p.ward))} · BED ${p.bed}</small><br><strong>${[...roles,'HOD'].includes(role)?`<button type="button" class="patient-name-link" onclick="history('${esc(p.id)}')">${esc(p.name.toUpperCase())}</button>`:esc(p.name.toUpperCase())}</strong> · ${demographics(p)}<br><small>CR ${esc(p.crLast4)}</small><div class="chips">${role==='HOD'?roles.map(r=>roleChip(p.id,r)).join(''):roleChip(p.id,role)}</div></div><div class="patient-actions">${role!=='HOD'?`<button type="button" class="journey-button" onclick="history('${esc(p.id)}')">${role==='Doctor'?'View journey':'Visit log'}</button>`:''}<button class="${role==='HOD'?'':'primary'}" onclick="${role==='HOD'?'history':'begin'}('${esc(p.id)}')">${role==='HOD'?'View journey':complete(p.id,role)?'Reassess':'Start visit'}</button></div></div>`).join('')}`}
 function openRegistration(index){
@@ -137,7 +155,7 @@ async function registerPatient(e){
  let result;
  try{result=await api('register',{...registrationBed,name,crLast4,months,sex,role,staffName:formatStaffName(profile.name),designation:profile.designation})}
  catch(ex){err.textContent=ex.message;btn.disabled=false;return}
- const registeredWard=registrationBed.ward;registrationBed=null;screen='list';ward=registeredWard;
+ const registeredWard=registrationBed.ward;registrationBed=null;screen='list';ward=registeredWard;bedDirectoryWard=registeredWard;
  try{await load();render()}
  catch{render();const box=document.querySelector('#app');box.insertAdjacentHTML('afterbegin','<p class="quiet">Registration saved. Refresh to see the patient.</p>')}
 }
@@ -293,7 +311,7 @@ async function copyPatientSummary(){
 }
 
 async function copyPlan(){let t=document.querySelector('#copytext');try{await navigator.clipboard.writeText(t.value);document.querySelector('#copied').textContent=' Copied';}catch{t.hidden=false;t.select();document.querySelector('#copied').textContent=' Select and copy the text manually.'}}
-function clearSessionView(){closeStaffProfile();closeStaffAccounts();staffRequest++;staffBusy=false;staffLoaded=false;staffError='';lastRenew=0;patients=[];records=[];wards=[];beds=[];visit=null;pid=null;registrationBed=null;screen='list';staffList=[];paintStaffAccounts();hodReviewData=null;hodReviewError='';document.querySelector('#tabs').innerHTML='';document.querySelector('#staff-caption').textContent='';paintReview();const d=document.querySelector('#settings-dialog');if(d.open)d.close()}
+function clearSessionView(){closeStaffProfile();closeStaffAccounts();staffRequest++;staffBusy=false;staffLoaded=false;staffError='';lastRenew=0;patients=[];records=[];wards=[];beds=[];visit=null;pid=null;registrationBed=null;bedDirectoryWard=null;screen='list';staffList=[];paintStaffAccounts();hodReviewData=null;hodReviewError='';document.querySelector('#tabs').innerHTML='';document.querySelector('#staff-caption').textContent='';paintReview();const d=document.querySelector('#settings-dialog');if(d.open)d.close()}
 // A remembered designation is a navigation preference, never authorization.
 const onboardingKey='aashray.staff.role.v1';
 function rememberedRole(){try{const r=localStorage.getItem(onboardingKey);return Object.hasOwn(roleNames,r)?r:null}catch{return null}}
