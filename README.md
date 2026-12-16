@@ -129,3 +129,6 @@ Run deploy-staff.ps1 from an existing AASHRAY checkout with authenticated Wrangl
 
 ## V0.5.0 — four-digit staff evaluation PIN
 New accounts use exactly four numeric digits, including leading zeros. The mobile field opens a numeric keypad. Existing V0.4.9 accounts may still sign in through the existing-password option; no credentials or records are reset. Approval, throttling, salted/peppered hashing, session revocation and evaluation notice remain. This is for fictional/non-identifiable evaluation data only, not clinical production. No database migration required for this authentication change. If wrangler.staff.toml already exists, deploy to that verified Worker; otherwise use deploy-staff.ps1 to create the separate empty evaluation database.
+
+## V0.5.1 — staff interface cleanup
+Owner reports institutional approval. Removed the staff-evaluation banner and prototype wording from the staff-facing interface. Retained clinically meaningful review labels, identity checks, scale instructions, discharge confirmation and developer-preview sample-data labels. This cosmetic release does not independently validate clinical scales, strengthen PIN-only authentication, establish privacy compliance, or change the existing clinical data access policy. No database migration or PEWS changes.
