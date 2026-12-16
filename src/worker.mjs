@@ -9,7 +9,7 @@ export default {async fetch(req,env){
  const url=new URL(req.url);
  // Public login shell; all patient APIs require approved staff sessions in hosted mode.
  const hosted=env.AASHRAY_HOSTED_DEMO==='1';
- if(hosted){if(url.protocol!=='https:'||!/^pgich-aashray-demo\.[a-z0-9-]+\.workers\.dev$/.test(url.hostname))return json({error:'Invalid demo host'},403)}
+ if(hosted){if(url.protocol!=='https:'||!/^pgich-aashray-(?:demo|staff)\.[a-z0-9-]+\.workers\.dev$/.test(url.hostname))return json({error:'Invalid demo host'},403)}
  else if(!['localhost','127.0.0.1','[::1]'].includes(url.hostname))return json({error:'Local fictional prototype only'},403);
  const legacy=!hosted&&env.TEST_LEGACY_API==='1';
  if(!url.pathname.startsWith('/api/')){

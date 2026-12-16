@@ -1,4 +1,4 @@
-// Test-environment staff authentication. A four-digit PIN is not sufficient for clinical deployment.
+// Staff authentication. A long password is required; clinical deployment still requires independent security review.
 export const SESSION_SECONDS=30*24*60*60;
 const RENEW_AFTER_MS=24*60*60*1000;
 const enc=new TextEncoder();
@@ -8,7 +8,7 @@ const digest=async s=>hex(await crypto.subtle.digest('SHA-256',enc.encode(s)));
 const same=(a,b)=>{let d=a.length^b.length;for(let i=0;i<b.length;i++)d|=(a.charCodeAt(i)||0)^b.charCodeAt(i);return d===0};
 const publicAccount=a=>({id:a.id,username:a.username,name:a.name,role:a.role,designation:a.designation,status:a.status});
 const username=s=>typeof s==='string'?s.trim().toLowerCase():'';
-const pinValid=s=>typeof s==='string'&&/^[0-9]{4}$/.test(s);
+const pinValid=s=>typeof s==='string'&&s.length>=12&&s.length<=128&&s.trim().length>=12;
 const validUser=s=>/^[a-z0-9][a-z0-9._-]{1,31}$/.test(s);
 const okKey=env=>typeof env.STAFF_AUTH_KEY==='string'&&/^[a-f0-9]{64}$/.test(env.STAFF_AUTH_KEY);
 async function pinHash(pin,salt,env){
@@ -40,7 +40,7 @@ export async function authRoute(req,env,path,b,account){
  if(path==='signup'||path==='login'){
   const user=username(b.username),pin=b.pin,ip=req.headers.get('CF-Connecting-IP')||'local';
   if(!await limit(env,'ip:'+path+':'+await digest(ip),path==='signup'?12:40,15))return response({error:'Too many attempts. Try later.'},429);
-  if(!validUser(user)||!pinValid(pin))return response({error:'Enter username (2–32 letters/numbers/dot/dash) and four-digit PIN.'},400);
+  if(!validUser(user)||!pinValid(pin))return response({error:'Enter username (2–32 letters/numbers/dot/dash) and a password of at least 12 characters.'},400);
   if(path==='signup'){
    const role=b.role,name=typeof b.name==='string'?b.name.trim().toUpperCase():'',designation=typeof b.designation==='string'?b.designation.trim():'';
    if(!['Doctor','Counsellor','OT','HOD'].includes(role)||!name||name.length>95||!designation||designation.length>100)return response({error:'Enter name and designation'},400);
@@ -51,7 +51,7 @@ export async function authRoute(req,env,path,b,account){
   if(!await limit(env,'user:'+await digest(user),5,15))return response({error:'Too many attempts. Try again in 15 minutes.'},429);
   const a=await env.DB.prepare('SELECT * FROM staff_accounts WHERE username=?').bind(user).first();
   const h=await pinHash(pin,a?.salt||'00000000000000000000000000000000',env);
-  if(!a||!same(h,a.pin_hash))return response({error:'Incorrect username or PIN'},401);
+  if(!a||!same(h,a.pin_hash))return response({error:'Incorrect username or password'},401);
   if(a.removed_at)return response({error:'Account removed. Contact HOD.'},403);
   if(a.status!=='approved')return response({error:a.status==='pending'?'Account awaiting approval':'Account access revoked'},403);
   const token=randomHex(32),age=SESSION_SECONDS;
