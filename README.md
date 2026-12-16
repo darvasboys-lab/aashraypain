@@ -162,3 +162,6 @@ In HOD staff profiles, patient name is on its own line; ward, bed and recorded v
 
 ## V0.5.11 — AASHRAY silver wordmark
 The common header and browser title now read AASHRAY, retaining the medical emblem and Care · Comfort · Compassion · Hope tagline. A restrained silver shimmer passes across the letters for approximately 1.5 seconds every 10 seconds. The emblem and surrounding layout remain stationary; reduced-motion and forced-color users see a static readable wordmark. Institutional attribution in the guide remains unchanged. No clinical or database changes. The frozen AASHRAY Glass v1.0 archive is unchanged.
+
+## V0.5.12 — Silver Star shimmer
+The silver reflection sweeps left to right across AASHRAY, resolving into a tiny four-point silver sparkle beside the final Y, then fading. One synchronized ten-second CSS cycle, no layout movement, decorative SVG excluded from accessibility tree, and static wordmark in reduced-motion or forced-colors modes. No clinical or database changes.
