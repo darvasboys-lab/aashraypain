@@ -298,9 +298,11 @@ function durationText(seconds){
 function profileVisitTiming(v){
  const elapsed=visitElapsedSeconds(v);
  const start=v.start&&Number.isFinite(Date.parse(v.start))?v.start:null,end=v.end&&Number.isFinite(Date.parse(v.end))?v.end:null;
- const clock=t=>t?esc(datefmt(t)):'Not recorded';
  const differentDay=start&&end&&summaryDay(start)!==summaryDay(end);
- return '<div class="profile-visit-timing"><div class="profile-duration"><small>Recorded visit duration</small><strong>'+esc(elapsed===null?(start&&!v.end?'Not finished':'Not recorded'):durationText(elapsed))+'</strong></div><div class="profile-visit-clocks"><div><small>Started · '+esc(start?summaryDay(start):'—')+'</small><strong>'+clock(start)+'</strong></div><div><small>Finished'+(differentDay?' · '+esc(summaryDay(end)):'')+'</small><strong>'+clock(end)+'</strong></div></div><small class="profile-timezone">IST · assessment start to save</small></div>';
+ const time=t=>t?datefmt(t):'Not recorded';
+ const when=(start?summaryDay(start)+' · ':'')+time(start)+' – '+(differentDay?summaryDay(end)+' · ':'')+(end?time(end):v.end?'Not recorded':'Not finished');
+ const duration=elapsed===null?(start&&!v.end?'Not finished':'Not recorded'):durationText(elapsed);
+ return '<p class="profile-visit-timing">'+esc(when)+' IST<span class="profile-duration-text">Duration: '+esc(duration)+'</span></p>';
 }
 
 function visitThread(rows,showPatient=false){

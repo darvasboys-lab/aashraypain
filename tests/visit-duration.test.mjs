@@ -27,6 +27,8 @@ test('missing or reversed times are not fabricated and midnight crossing shows b
 });
 test('staff profile timeline associates duration with individual patient visits',()=>{
  const v={name:'SAMPLE CHILD',ward:'PHO Ward',bed:'A1',role:'OT',state:'Completed',day:'2026-12-16',start:'2026-12-16T05:00:00Z',end:'2026-12-16T05:00:18Z'};
- const out=run('visitThread([v],true)',v);assert.match(out,/SAMPLE CHILD/);assert.match(out,/18 sec/);assert.match(out,/Recorded visit duration/);
+ const out=run('visitThread([v],true)',v);assert.match(out,/SAMPLE CHILD/);assert.match(out,/18 sec/);assert.match(out,/Duration: 18 sec/);
  assert.doesNotMatch(run('visitThread([v],false)',v),/profile-visit-timing/);
 });
+
+test('timing stays inline without an extra box',()=>{const v={start:'2026-12-16T05:00:00Z',end:'2026-12-16T05:07:42Z'};const out=run('profileVisitTiming(v)',v);assert.match(out,/^<p class="profile-visit-timing">/);assert.match(out,/Duration: 7 min 42 sec/);assert.doesNotMatch(out,/<div|<strong/);});

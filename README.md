@@ -153,3 +153,6 @@ Display dates as DD Mon YY in IST without changing stored timestamps. HOD-only p
 
 ## V0.5.8 — HOD per-visit timing
 The existing HOD staff profile displays each patient visit with a dedicated duration panel, start and finish times in IST and a short visit date. Duration is calculated from stored server timestamps and displayed in hours/minutes/seconds, without inventing time for unfinished or invalid visits. Cross-midnight visits include both dates. The value measures recorded assessment start-to-save elapsed time, not independently measured bedside contact. No database migration, permissions or timing-review threshold changes.
+
+## V0.5.9 — understated visit timings
+Replaces the staff profile timing panel with two small muted text lines inside the existing visit card: date and start/finish time, then duration. No nested card, border, large numbers or new badge. Keeps the same recorded timestamps, cross-midnight handling and missing-time behavior. No database changes.
