@@ -156,3 +156,6 @@ The existing HOD staff profile displays each patient visit with a dedicated dura
 
 ## V0.5.9 — understated visit timings
 Replaces the staff profile timing panel with two small muted text lines inside the existing visit card: date and start/finish time, then duration. No nested card, border, large numbers or new badge. Keeps the same recorded timestamps, cross-midnight handling and missing-time behavior. No database changes.
+
+## V0.5.10 — compact ward, bed and duration line
+In HOD staff profiles, patient name is on its own line; ward, bed and recorded visit duration share the next small muted line. Date and start/end time remain below. No timing or database changes.

@@ -295,14 +295,13 @@ function durationText(seconds){
  const h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),s=seconds%60;
  return [h?h+' hr':'',m?m+' min':'',s||(!h&&!m)?s+' sec':''].filter(Boolean).join(' ');
 }
+function profileVisitDuration(v){const elapsed=visitElapsedSeconds(v);return elapsed===null?(v.start&&Number.isFinite(Date.parse(v.start))&&!v.end?'Not finished':'Not recorded'):durationText(elapsed)}
 function profileVisitTiming(v){
- const elapsed=visitElapsedSeconds(v);
  const start=v.start&&Number.isFinite(Date.parse(v.start))?v.start:null,end=v.end&&Number.isFinite(Date.parse(v.end))?v.end:null;
  const differentDay=start&&end&&summaryDay(start)!==summaryDay(end);
  const time=t=>t?datefmt(t):'Not recorded';
  const when=(start?summaryDay(start)+' · ':'')+time(start)+' – '+(differentDay?summaryDay(end)+' · ':'')+(end?time(end):v.end?'Not recorded':'Not finished');
- const duration=elapsed===null?(start&&!v.end?'Not finished':'Not recorded'):durationText(elapsed);
- return '<p class="profile-visit-timing">'+esc(when)+' IST<span class="profile-duration-text">Duration: '+esc(duration)+'</span></p>';
+ return '<p class="profile-visit-timing">'+esc(when)+' IST</p>';
 }
 
 function visitThread(rows,showPatient=false){
@@ -311,7 +310,7 @@ function visitThread(rows,showPatient=false){
   const pain=recordedPain(v),tone=pain?.tone||'pending',date=summaryDay(visitTime(v))||summaryDay(v.day)||'Date not recorded';
   const elapsed=visitElapsedSeconds(v);
   const staff=(v.staff||'').replace(/ \(self-reported demo [^)]+\)$/,'');
-  return `<li class="thread-item thread-${tone}"><div class="thread-date">${esc(date)}${i===0?' · Latest':''}</div><article class="thread-card"><div class="thread-head"><div><strong>${esc(roleNames[v.role]||v.role)}</strong>${staff?`<small>${esc(formatStaffName(staff,v.role))}</small>`:''}${showPatient?`<small>${esc(v.name)} · ${esc(wardName(v.ward))} · Bed ${esc(v.bed)}</small>`:''}</div><span class="thread-state">${esc(v.state||'Unfinished')}</span></div>${pain?`<div class="thread-score"><strong>${pain.label}</strong><span>${scaleLabel(v.scale)}<small>${esc(painCategory(v.score))}</small></span></div>`:''}${showPatient?profileVisitTiming(v):`<p class="thread-time">${v.start?datefmt(v.start)+' IST':'Start not recorded'}${v.end?' – '+datefmt(v.end)+' IST':''}${Number.isFinite(elapsed)&&elapsed>=0?' · '+elapsed+' s':''}</p>`}${v.notes?`<p class="thread-note"><strong>Findings:</strong> ${esc(v.notes)}</p>`:''}${v.plan?`<p class="thread-note"><strong>Plan:</strong> ${esc(v.plan)}</p>`:''}</article></li>`;
+  return `<li class="thread-item thread-${tone}"><div class="thread-date">${esc(date)}${i===0?' · Latest':''}</div><article class="thread-card"><div class="thread-head"><div><strong>${esc(roleNames[v.role]||v.role)}</strong>${staff?`<small>${esc(formatStaffName(staff,v.role))}</small>`:''}${showPatient?`<small class="profile-patient-name">${esc(v.name)}</small><small class="profile-visit-meta">${esc(wardName(v.ward))} · Bed ${esc(v.bed)} · <span class="profile-duration-text">Duration: ${esc(profileVisitDuration(v))}</span></small>`:''}</div><span class="thread-state">${esc(v.state||'Unfinished')}</span></div>${pain?`<div class="thread-score"><strong>${pain.label}</strong><span>${scaleLabel(v.scale)}<small>${esc(painCategory(v.score))}</small></span></div>`:''}${showPatient?profileVisitTiming(v):`<p class="thread-time">${v.start?datefmt(v.start)+' IST':'Start not recorded'}${v.end?' – '+datefmt(v.end)+' IST':''}${Number.isFinite(elapsed)&&elapsed>=0?' · '+elapsed+' s':''}</p>`}${v.notes?`<p class="thread-note"><strong>Findings:</strong> ${esc(v.notes)}</p>`:''}${v.plan?`<p class="thread-note"><strong>Plan:</strong> ${esc(v.plan)}</p>`:''}</article></li>`;
  }).join('')+'</ol>';
 }
 function clinicalDate(value){
