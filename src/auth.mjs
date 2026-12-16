@@ -52,6 +52,7 @@ export async function authRoute(req,env,path,b,account){
   const a=await env.DB.prepare('SELECT * FROM staff_accounts WHERE username=?').bind(user).first();
   const h=await pinHash(pin,a?.salt||'00000000000000000000000000000000',env);
   if(!a||!same(h,a.pin_hash))return response({error:'Incorrect username or PIN'},401);
+  if(a.removed_at)return response({error:'Account removed. Contact HOD.'},403);
   if(a.status!=='approved')return response({error:a.status==='pending'?'Account awaiting approval':'Account access revoked'},403);
   const token=randomHex(32),age=SESSION_SECONDS;
   await env.DB.batch([env.DB.prepare('DELETE FROM staff_sessions WHERE expires_at<=?').bind(Date.now()),env.DB.prepare('INSERT INTO staff_sessions(token_hash,account_id,expires_at) VALUES(?,?,?)').bind(await digest(token),a.id,Date.now()+age*1000)]);
@@ -64,13 +65,13 @@ export async function authRoute(req,env,path,b,account){
  }
  if(path==='staff'){
   if(account.role!=='HOD')return response({error:'HOD only'},403);
-  const rows=await env.DB.prepare("SELECT id,username,name,role,designation,status,created_at,approved_at FROM staff_accounts WHERE role<>'HOD' ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,name").all();
+  const rows=await env.DB.prepare("SELECT id,username,name,role,designation,CASE WHEN removed_at IS NOT NULL THEN 'removed' ELSE status END AS status,created_at,approved_at,removed_at,removed_by FROM staff_accounts WHERE role<>'HOD' ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,name").all();
   return response({staff:rows.results});
  }
  if(path==='staff-profile'){
   if(account.role!=='HOD')return response({error:'HOD only'},403);
   if(typeof b.id!=='string'||b.id.length>100)return response({error:'Invalid account'},400);
-  const target=await env.DB.prepare("SELECT id,username,name,role,designation,status,created_at,approved_at FROM staff_accounts WHERE id=? AND role<>'HOD'").bind(b.id).first();
+  const target=await env.DB.prepare("SELECT id,username,name,role,designation,CASE WHEN removed_at IS NOT NULL THEN 'removed' ELSE status END AS status,created_at,approved_at,removed_at,removed_by FROM staff_accounts WHERE id=? AND role<>'HOD'").bind(b.id).first();
   if(!target)return response({error:'Staff account not found'},404);
   const day=new Date(Date.now()+19800000).toISOString().slice(0,10);
   const visits=await env.DB.prepare("SELECT v.id AS visitId,v.admission_id AS patientId,v.day,v.started_at AS start,v.ended_at AS end,v.role,v.state,v.scale,v.score,v.notes,v.plan,a.ward,a.bed,p.name FROM visits v JOIN admissions a ON a.id=v.admission_id JOIN patients p ON p.id=a.patient_id WHERE v.staff_account_id=? ORDER BY v.started_at DESC,v.id DESC LIMIT 100").bind(target.id).all();
@@ -82,8 +83,14 @@ export async function authRoute(req,env,path,b,account){
  }
  if(path==='staff-action'){
   if(account.role!=='HOD')return response({error:'HOD only'},403);
-  if(!['approved','revoked'].includes(b.status)||typeof b.id!=='string')return response({error:'Invalid action'},400);
-  const out=await env.DB.prepare("UPDATE staff_accounts SET status=?,approved_at=?,approved_by=? WHERE id=? AND role<>'HOD'").bind(b.status,new Date().toISOString(),account.id,b.id).run();
+  if(!['approved','revoked','removed'].includes(b.status)||typeof b.id!=='string'||b.id.length>100)return response({error:'Invalid action'},400);
+  if(b.status==='removed'){
+   const now=new Date().toISOString();
+   const out=await env.DB.batch([env.DB.prepare("UPDATE staff_accounts SET status='revoked',removed_at=?,removed_by=? WHERE id=? AND role<>'HOD' AND removed_at IS NULL").bind(now,account.id,b.id),env.DB.prepare("DELETE FROM staff_sessions WHERE account_id=? AND EXISTS(SELECT 1 FROM staff_accounts WHERE id=? AND role<>'HOD' AND removed_at IS NOT NULL)").bind(b.id,b.id)]);
+   if(!out[0].meta.changes)return response({error:'Staff account not found or already removed'},404);
+   return response({ok:true});
+  }
+  const out=await env.DB.prepare("UPDATE staff_accounts SET status=?,approved_at=?,approved_by=? WHERE id=? AND role<>'HOD' AND removed_at IS NULL").bind(b.status,new Date().toISOString(),account.id,b.id).run();
   if(!out.meta.changes)return response({error:'Staff account not found'},404);
   if(b.status==='revoked')await env.DB.prepare('DELETE FROM staff_sessions WHERE account_id=?').bind(b.id).run();
   return response({ok:true});

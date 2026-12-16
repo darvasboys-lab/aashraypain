@@ -55,7 +55,7 @@ async function api(path,b,r){
  if(r!=='HOD')throw Error('HOD only');
  if(path==='hod-review')return {day:today(),seconds:REVIEW_SECONDS,count:REVIEW_COUNT,alerts:shortVisitReview(visits.filter(v=>v.day===today()).map(v=>({...v,...patientInfo(v)})))};
  if(path==='auth/staff')return clone({staff});
- if(path==='auth/staff-action'){const s=staff.find(s=>s.id===b.id);if(!s||!['approved','revoked'].includes(b.status))throw Error('Invalid sample action');s.status=b.status;return {ok:true}}
+ if(path==='auth/staff-action'){const s=staff.find(s=>s.id===b.id);if(!s||s.role==='HOD'||s.status==='removed'||!['approved','revoked','removed'].includes(b.status))throw Error('Invalid sample action');s.status=b.status;return {ok:true}}
  if(path==='auth/staff-profile'){const profile=staff.find(s=>s.id===b.id);if(!profile)throw Error('Sample account not found');const vv=visits.filter(v=>v.accountId===profile.id),rr=registrations.filter(v=>v.accountId===profile.id),done=vv.filter(v=>v.day===today()&&v.state==='Completed');return clone({profile,day:today(),summary:{completed:done.length,patients:new Set(done.map(v=>v.id)).size,visits:vv.length,registrations:rr.length},visits:vv.map(v=>({...v,...patientInfo(v)})),registrations:rr})}
  throw Error('This action is not available in the isolated demonstration');
 }

@@ -169,3 +169,6 @@ dialog::backdrop{background:rgba(34,44,58,.38);backdrop-filter:blur(4px);-webkit
 .onboarding-notice{background:#eef1f5;border:1px solid #d8dee6;border-radius:12px;padding:10px;color:#344357;font-size:13px}
 .onboarding-notice:empty{display:none}
 @media(max-width:375px){.onboarding-card{padding:16px}.onboarding-roles button strong{font-size:14px}}
+
+/* V0.4.6 staff removal */
+.staff-row-actions{display:flex;gap:5px;flex-shrink:0;align-items:center}.staff-row-actions button{font-size:12px;padding:6px 9px}.staff-row-actions .remove-user{color:#a12430;border-color:#e5c3c6;background:#fff6f6}.removed-label{color:var(--muted);font-weight:600}.staff-row .staff-profile-link{min-width:0;overflow-wrap:anywhere}@media(max-width:375px){.staff-row-actions{flex-direction:column;align-items:stretch}.staff-row-actions button{min-height:44px}}
