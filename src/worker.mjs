@@ -61,6 +61,15 @@ export default {async fetch(req,env){
   if(!out.meta.changes)return json({error:'Admission already discharged or CR does not match'},409);
   return json({ok:true});
  }
+ if(url.pathname==='/api/purge-discharged'){
+  if(!account||account.role!=='HOD')return json({error:'HOD only'},403);
+  const id=clean(b.id,100),cr=clean(b.crLast4,4);
+  if(!/^[0-9]{4}$/.test(cr)||b.confirmation!=='DELETE'||b.authorized!==true)return json({error:'Confirm CR, DELETE and retention authorization'},400);
+  const p=await env.DB.prepare("SELECT a.patient_id FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.id=? AND a.discharged_at IS NOT NULL AND p.cr_last4=? AND (SELECT COUNT(*) FROM admissions WHERE patient_id=a.patient_id)=1").bind(id,cr).first();
+  if(!p)return json({error:'Not an eligible discharged record or CR does not match'},409);
+  await env.DB.prepare('INSERT INTO patient_purge_requests(admission_id,actor,cr_last4,at,patient_id) VALUES(?,?,?,?,?)').bind(id,account.id,cr,new Date().toISOString(),p.patient_id).run();
+  return json({ok:true});
+ }
  if(url.pathname==='/api/register'){
   if(![...roles,'HOD'].includes(b.role))throw Error('Invalid role');
   const name=clean(b.name,100).toUpperCase().replace(/\s+/g,' '),cr=clean(b.crLast4,4);

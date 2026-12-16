@@ -233,3 +233,6 @@ button.discharge-button:hover{border-color:#a86d76;background:#faf3f4}
 @keyframes ward-occupancy-width{from{width:var(--occupancy-from,0%)}to{width:var(--occupancy,0%)}}
 @media(prefers-reduced-motion:reduce){.ward-occupancy-fill{animation:none}}
 @media(max-width:550px){.ward-tile{min-height:64px}}
+
+/* V0.5.7 — restrained permanent-delete action for archive only */
+.archive-record{display:flex;align-items:stretch;gap:7px;min-width:0}.archive-record .archive-patient{flex:1;min-width:0}.archive-delete{font-size:11px;color:#8b4e55;border-color:#dfcbd0;background:#faf5f6;max-width:110px;padding:6px 9px;flex-shrink:0}#purge-dialog{width:min(94vw,440px)}#purge-dialog .discharge-confirm{background:#8b4e55;color:#fff;border-color:#8b4e55}#purge-dialog p{font-size:13px}.purge-check{display:flex;align-items:flex-start;gap:9px;font-size:13px}.purge-check input{min-height:0;width:20px;height:20px;flex-shrink:0}@media(max-width:375px){.archive-delete{max-width:84px;font-size:10px}}

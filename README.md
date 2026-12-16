@@ -147,3 +147,6 @@ Replaces the full-tile waterline with a four-pixel rounded slate-blue progress i
 
 ## V0.5.6 — staff title cleanup
 Normalize leading Dr/Dr. prefixes at registration and display, including repeated and no-space variants, without treating names such as Dravid as titles. Doctor retains one automatic prefix; other roles retain a single explicitly entered prefix. Existing account and visit records are not rewritten; header, account settings, staff list, profiles and visit displays normalize names on rendering. No migration.
+
+## V0.5.7 — short dates and controlled discharge purge
+Display dates as DD Mon YY in IST without changing stored timestamps. HOD-only permanent deletion of one discharged admission requires matching CR, typed DELETE and explicit hospital-retention authorization. Migration 0010 preserves routine immutable record protections and uses a scoped atomic trigger to remove registration, admission, patient, visits and visit audits, leaving an administrative log containing only actor, timestamp, count and random event ID. Rejects shared patient IDs with multiple admissions, active records and unauthorized users. Does not erase D1 recovery snapshots or external copies. Preview does not expose this destructive action. Apply migration before deploying. Frozen AASHRAY Glass v1.0 and PEWS remain untouched.
