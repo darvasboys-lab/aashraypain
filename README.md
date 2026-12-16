@@ -189,3 +189,6 @@ Approved Doctor accounts can choose Clinical overview in My account settings. Th
 
 ## V0.5.20 — unlimited OPD slot creation
 Removes the application-defined 1000-slot ceiling in hosted and preview modes. Uses the inserted row returned by SQLite rather than a change-count equality check, which can misinterpret D1's capacity-trigger update as a failed insert. Existing sequential allocation and capacity trigger are retained. Regression coverage includes the returned slot number, adding slot 1001, retained OPD registration and unchanged 71 inpatient beds. No migration or data reset required.
+
+## V0.5.21 — five-second Silver Star cycle
+Repeats the existing silver reflection and star animation every five seconds instead of ten, keeping the same 1.2-second sweep and gentle star transitions. Star remains visible between sweeps; reduced-motion fallback unchanged. No clinical or database changes.

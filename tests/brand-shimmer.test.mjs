@@ -10,14 +10,14 @@ test('shared header is AASHRAY only and tagline stays',()=>{
  assert.doesNotMatch(js,/document\.title='PGICH/);
  assert.match(preview,/<title>AASHRAY \| Demonstration<\/title>/);
 });
-test('wordmark shimmer repeats every ten seconds with accessibility fallback',()=>{
+test('wordmark shimmer repeats every five seconds with accessibility fallback',()=>{
  const css=read('public/aashray.css');
- assert.match(css,/animation:aashray-silver-shimmer 10s linear infinite/);
- assert.match(css,/0%,82%\{background-position:100% 0\}94%,100%\{background-position:0% 0\}/);
- assert.match(css,/animation:aashray-silver-star 10s ease-in-out infinite/);
- assert.match(css,/0%,79%\{opacity:\.9;transform:scale\(\.85\)\}/);
- assert.match(css,/82%,94%\{opacity:0;transform:scale\(\.35\)\}/);
- assert.match(css,/96\.5%\{opacity:1;transform:scale\(1\)\}/);
+ assert.match(css,/animation:aashray-silver-shimmer 5s linear infinite/);
+ assert.match(css,/0%,64%\{background-position:100% 0\}88%,100%\{background-position:0% 0\}/);
+ assert.match(css,/animation:aashray-silver-star 5s ease-in-out infinite/);
+ assert.match(css,/0%,58%\{opacity:\.9;transform:scale\(\.85\)\}/);
+ assert.match(css,/64%,88%\{opacity:0;transform:scale\(\.35\)\}/);
+ assert.match(css,/93%\{opacity:1;transform:scale\(1\)\}/);
  assert.match(css,/100%\{opacity:\.9;transform:scale\(\.85\)\}/);
  assert.match(css,/\.brand-star\{animation:none;opacity:\.9;transform:scale\(\.85\)\}/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\),\(forced-colors:active\)\{\.brand-shimmer\{animation:none;background:none/);
