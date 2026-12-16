@@ -35,10 +35,10 @@ export default {async fetch(req,env){
  }
  if(!legacy&&!account)return json({error:'Sign in required'},401);
  if(url.pathname==='/api/data'&&req.method==='GET'){
-  const patients=await env.DB.prepare('SELECT a.id,p.name,p.months,p.sex,p.cr_last4 AS crLast4,a.ward,a.bed,a.admitted_at AS admittedAt,a.discharged_at AS dischargedAt FROM admissions a JOIN patients p ON p.id=a.patient_id LEFT JOIN ward_catalog w ON w.name=a.ward LEFT JOIN ward_beds b ON b.ward=a.ward AND b.bed=a.bed WHERE a.discharged_at IS NULL ORDER BY w.display_order,b.sort_index,a.id').all();
+  const patients=await env.DB.prepare('SELECT a.id,p.name,p.months,p.sex,p.cr_last4 AS crLast4,a.ward,a.bed,a.admitted_at AS admittedAt,a.discharged_at AS dischargedAt FROM admissions a JOIN patients p ON p.id=a.patient_id LEFT JOIN ward_catalog w ON w.name=a.ward LEFT JOIN ward_beds b ON b.ward=a.ward AND b.bed=a.bed WHERE a.discharged_at IS NULL ORDER BY CASE WHEN w.name=\'OPD\' THEN 0 ELSE 1 END,w.display_order,b.sort_index,a.id').all();
   const rows=await env.DB.prepare('SELECT admission_id AS id,day,role,score,scale,items,notes,plan,started_at AS start,ended_at AS end,state,staff_id AS staff FROM visits WHERE ended_at IS NOT NULL ORDER BY ended_at,id').all();
-  const wards=await env.DB.prepare('SELECT name,display_name,bed_count,display_order FROM ward_catalog ORDER BY display_order').all();
-  const beds=await env.DB.prepare('SELECT b.ward,b.bed,b.cubicle,b.sort_index FROM ward_beds b JOIN ward_catalog w ON w.name=b.ward ORDER BY w.display_order,b.sort_index').all();
+  const wards=await env.DB.prepare('SELECT name,display_name,bed_count,display_order FROM ward_catalog ORDER BY CASE WHEN name=\'OPD\' THEN 0 ELSE 1 END,display_order').all();
+  const beds=await env.DB.prepare('SELECT b.ward,b.bed,b.cubicle,b.sort_index FROM ward_beds b JOIN ward_catalog w ON w.name=b.ward ORDER BY CASE WHEN w.name=\'OPD\' THEN 0 ELSE 1 END,w.display_order,b.sort_index').all();
   const visible=legacy||account.role==='HOD'?rows.results:rows.results.filter(r=>r.role===account.role||r.role==='Doctor').map(r=>r.role===account.role?r:{id:r.id,day:r.day,role:r.role,score:r.score,scale:r.scale,state:r.state,staff:'',notes:'',plan:''});
   const archivedPatients=!legacy&&['Doctor','HOD'].includes(account.role)?(await env.DB.prepare("SELECT a.id,p.name,p.months,p.sex,p.cr_last4 AS crLast4,a.ward,a.bed,a.admitted_at AS admittedAt,a.discharged_at AS dischargedAt FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.discharged_at IS NOT NULL ORDER BY a.discharged_at DESC,a.id").all()).results:[];
   const allowedIds=new Set([...patients.results,...archivedPatients].map(p=>p.id));

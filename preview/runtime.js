@@ -4,7 +4,7 @@ const allRoles=['Doctor','OT','Counsellor','HOD'];
 const today=()=>istDay(Date.now());
 const clone=x=>JSON.parse(JSON.stringify(x));
 const uuid=()=>crypto.randomUUID();
-const wards=[['PHO Ward','PHO Ward',24],['BMT Ward','BMT Ward',10],['PHO Day Care','Day Care Ward',20],['Fourth Floor','Fourth Floor',15],['Private 1','Private 1',1],['Private 2','Private 2',1],['OPD','OPD',5]].map(([name,display_name,bed_count],i)=>({name,display_name,bed_count,display_order:i+1}));
+const wards=[['OPD','OPD',5],['PHO Ward','PHO Ward',24],['BMT Ward','BMT Ward',10],['PHO Day Care','Day Care Ward',20],['Fourth Floor','Fourth Floor',15],['Private 1','Private 1',1],['Private 2','Private 2',1]] .map(([name,display_name,bed_count],i)=>({name,display_name,bed_count,display_order:i+1}));
 const beds=wards.flatMap(w=>Array.from({length:w.bed_count},(_,i)=>{const cubicle=w.name==='PHO Ward'?'ABCDEF'[Math.floor(i/4)]:null;return {ward:w.name,bed:cubicle?cubicle+(i%4+1):w.name==='PHO Day Care'?'D'+(i+1):w.name.startsWith('Private')?w.name:String(i+1),cubicle,sort_index:i+1}}));
 const account=r=>({id:'sample-'+r,username:'demo-'+r.toLowerCase(),name:'DEMO '+r.toUpperCase(),designation:roleNames[r],role:r,status:'approved'});
 let staff=[...roles.map(account),{...account('OT'),id:'sample-pending',username:'demo-new-user',name:'DEMO NEW USER',status:'pending'}];
