@@ -132,3 +132,6 @@ New accounts use exactly four numeric digits, including leading zeros. The mobil
 
 ## V0.5.1 — staff interface cleanup
 Owner reports institutional approval. Removed the staff-evaluation banner and prototype wording from the staff-facing interface. Retained clinically meaningful review labels, identity checks, scale instructions, discharge confirmation and developer-preview sample-data labels. This cosmetic release does not independently validate clinical scales, strengthen PIN-only authentication, establish privacy compliance, or change the existing clinical data access policy. No database migration or PEWS changes.
+
+## V0.5.2 — in-app Read me
+A circled information button in the shared header opens an offline-content guide with eight expandable sections: onboarding, Doctor pain methods and colour legend, Counsellor daily and formal instruments, OT, HOD, ward directory and patient journey, recorded data/access, and source/protocol interpretation. All 12 specialist catalog entries are covered with actual implemented methods, distinguishing calculated scores from official external result entry. Guide contains no patient data, network calls or new permissions. The same guide is included in the developer preview. No database, scoring, authentication or PEWS changes.
