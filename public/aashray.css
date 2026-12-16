@@ -86,3 +86,73 @@ input:not([type=radio]):not([type=checkbox]),select,textarea{border-color:#dfe5d
 
 /* Optional formal assessments — keep daily rounds uncluttered. */
 .specialist-panel{border:1px solid var(--line);border-radius:12px;margin:12px 0;padding:10px}.specialist-panel summary{font-size:14px;font-weight:700;cursor:pointer}.specialist-panel label{display:block;font-size:13px;margin:8px 0}.specialist-panel label select,.specialist-panel label input:not([type=checkbox]),.specialist-panel textarea{display:block;width:100%;margin-top:4px}.specialist-entry{border-top:1px solid var(--line);padding:10px 0}.specialist-values{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:4px 8px}.specialist-panel label.specialist-confirm{display:flex;gap:8px;align-items:center}.specialist-result{font-size:13px;font-weight:650;color:#087943;white-space:pre-wrap}.specialist-panel textarea{min-height:64px}
+
+
+/* V0.4.4 — neutral, iOS-inspired glass. Clinical severity palettes remain unchanged. */
+:root{
+  color-scheme:light;
+  --ink:#20242b;--muted:#626b78;--line:#dce1e8;--blue:#465568;--bg:#edf0f4;
+  --glass:rgba(255,255,255,.78);--glass-solid:#f9fafb;
+  --air-shadow:0 8px 28px rgba(32,43,59,.055),0 1px 3px rgba(32,43,59,.045);
+  --progress-green:#16834f;--progress-track:#e1e8e4;
+}
+body{min-height:100vh;background:radial-gradient(ellipse at 10% 0%,#fff 0%,transparent 48%),radial-gradient(ellipse at 100% 30%,#e2e8ef 0%,transparent 54%),#edf0f4;background-attachment:fixed;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;letter-spacing:-.015em;line-height:1.45}
+header{background:rgba(249,250,252,.84);border-bottom:1px solid rgba(160,171,186,.24);backdrop-filter:blur(20px) saturate(115%);-webkit-backdrop-filter:blur(20px) saturate(115%);padding:16px 22px}
+header>div,main{max-width:1000px}
+.brand h1{font-size:22px;font-weight:700;letter-spacing:-.045em;line-height:1.2}
+.brand h1:before{content:"⚕";background:linear-gradient(155deg,#f5f7fa,#dce3eb);color:#465568;border:1px solid #d2d9e2;border-radius:12px;box-shadow:0 1px 3px #26364b10;font-family:Georgia,serif}
+.brand>small,.staff-caption,.demo-notice{color:var(--muted);letter-spacing:0}
+.staff-caption{font-size:12px;font-weight:550}
+main{padding:0 20px 32px}
+h2{font-size:20px;font-weight:700;letter-spacing:-.035em}
+h3{font-weight:650;letter-spacing:-.025em}
+.card{background:var(--glass);border:1px solid rgba(255,255,255,.92);border-radius:22px;box-shadow:var(--air-shadow);padding:18px;margin:12px 0}
+.grid{gap:12px}
+.tabs{background:rgba(237,240,244,.91);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);margin:8px 0;padding:8px 0;z-index:3}
+.role-heading{padding:4px 2px}
+.role-heading strong{font-size:18px;letter-spacing:-.025em}
+button,.tabs .role-link,.role-home{background:rgba(255,255,255,.82);border:1px solid #d8dee6;border-radius:13px;color:var(--ink);font-weight:600;min-height:44px}
+button:hover,.bed-tile.empty:hover{border-color:#8996a6}
+button.primary,.tabs .role-link.active,.tabs button.active{background:#344357;border-color:#344357;color:#fff;box-shadow:0 2px 6px #3443571a}
+button.primary:hover{background:#29374a;border-color:#29374a}
+.settings-button{background:rgba(255,255,255,.82);color:#465568;border-color:#dce1e8;border-radius:14px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.tap-choice input:focus-visible+span{outline:3px solid #607895;outline-offset:2px}
+input:not([type=radio]):not([type=checkbox]),select,textarea{background:rgba(255,255,255,.88);border-color:#d6dce5;border-radius:13px;color:var(--ink);font-size:16px}
+input[type=checkbox],input[type=radio],.summary-discharge-option input{accent-color:#465568}
+label,.quick-field legend{font-weight:600}
+.options button.selected,.tap-choice input:checked+span,.scale-choice[aria-pressed=true],.ot-choices .tap-choice input:checked+span{background:#e4eaf2;border-color:#52647a;color:#28394e;box-shadow:inset 0 0 0 1px #52647a}
+.numeric-score button.selected{background:#e4eaf2;color:#28394e;outline:2px solid #28394e;border-color:#28394e}
+.tap-choice span{background:rgba(255,255,255,.85);border-radius:12px}
+.bed-tile{border-radius:12px}
+.bed-tile.empty,.bed-pain-legend .legend-empty{background:rgba(255,255,255,.62);border-color:#bfc8d3;color:#626b78}
+.bed-tile.empty small{color:#52647a}
+.bed-tile.occupied:not(.pain-none):not(.pain-mild):not(.pain-raised):not(.pain-high):not(.pain-pending){background:#eef1f5;border-color:#cdd5df;color:#465568}
+.progress-track{background:var(--progress-track);height:7px;box-shadow:none}
+.progress-track span{background:#16834f;box-shadow:none}
+.progress-label strong,.profile-stats strong,.specialist-result{color:#17633e}
+.auto-scale,.scale-header strong,.journey-button,.review-visits strong,.staff-name-field span{color:#465568}
+.foot{color:#626b78;font-family:inherit;font-size:11px;margin:20px 0 12px}
+.banner{background:#eef1f5;border-color:#d8dee6;color:#465568}
+dialog{background:#f8fafc;border:1px solid #e0e5ec;border-radius:24px;box-shadow:0 18px 80px #23324730;padding:20px}
+dialog::backdrop{background:rgba(34,44,58,.38);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.login-card{max-width:410px;padding:24px}
+.patient-summary-text,.profile-stats>div,.profile-visit,.specialist-panel{background:rgba(247,249,252,.75);border-color:#dce1e8;border-radius:14px}
+.visit-thread:before{background:#d4dbe5}
+.thread-date,.thread-time{color:var(--muted)}
+.role-home{color:#465568}
+.stat,.score{font-variant-numeric:tabular-nums;letter-spacing:-.045em}
+@media(max-width:550px){
+ header{padding:12px 14px}
+ .brand h1{font-size:18px}
+ main{padding:0 12px 24px}
+ .card{padding:14px;margin:10px 0;border-radius:19px}
+ .grid{gap:8px}
+ .grid .card{padding:12px}
+ .tabs{padding:6px 0;margin:4px 0}
+ .role-heading strong{font-size:17px}
+ .header-actions{gap:5px}
+ .patient-actions{gap:7px}
+ .score-options button{font-size:12px;overflow-wrap:anywhere}
+}
+@media(max-width:375px){.brand h1{font-size:16px}.brand>small{font-size:10px}}
+@media(prefers-reduced-transparency:reduce){header,.tabs,.card,button,.tap-choice span{background:#f9fafb;backdrop-filter:none;-webkit-backdrop-filter:none}body{background:#edf0f4}}
