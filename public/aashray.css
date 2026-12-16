@@ -340,3 +340,12 @@ button.back-button:not(:disabled):active{transform:translateY(5px) scale(.985);b
 button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){button.back-button{transition:none}button.back-button:not(:disabled):active{transform:none}}
 @media(forced-colors:active){button.back-button{background:ButtonFace;color:ButtonText;border-color:ButtonText;box-shadow:none}}
+
+/* V0.5.25 — luminous emerald glass for zero pain only */
+.bed-tile.occupied.pain-none,.bed-pain-legend .legend-none{
+ background:linear-gradient(165deg,#c2ffd6 0%,#81f4a6 23%,#4cde83 52%,#27c66a 100%);
+ border-color:#209f57;color:#06391f;
+}
+.bed-master .bed-tile.pain-none{--tactile-edge:#168f49;--tactile-highlight:#e7ffed}
+.bed-pain-legend .legend-none{box-shadow:inset 0 1px 1px #ffffffb0}
+@media(forced-colors:active){.bed-tile.occupied.pain-none,.bed-pain-legend .legend-none{background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none}}

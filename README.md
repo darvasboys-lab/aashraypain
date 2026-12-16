@@ -201,3 +201,6 @@ The six bed severity legend labels (0, 1–3, 4–6, 7+, Pending, Vacant) now fi
 
 ## V0.5.24 — original clinical colours and tactile navigation
 Restores the exact pre-V0.5.23 clinical bed and legend palette and colour-specific depth edges. Retains six equal full-width horizontal legend cells. All four Back/Dashboard buttons use the existing raised glass treatment with six-pixel depth and five-pixel press travel. No navigation handlers, clinical logic, data or access changes. Frozen design archive untouched.
+
+## V0.5.25 — luminous emerald glass
+Zero-pain bed tiles and legend use a bright emerald gradient with a light reflective top, deep green raised edge and dark readable text. Other pain bands, full-width legend, navigation and tactile press effects remain unchanged. CSS only; no clinical or database changes.
