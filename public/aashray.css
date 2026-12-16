@@ -341,11 +341,21 @@ button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){button.back-button{transition:none}button.back-button:not(:disabled):active{transform:none}}
 @media(forced-colors:active){button.back-button{background:ButtonFace;color:ButtonText;border-color:ButtonText;box-shadow:none}}
 
-/* V0.5.25 — luminous emerald glass for zero pain only */
-.bed-tile.occupied.pain-none,.bed-pain-legend .legend-none{
- background:linear-gradient(165deg,#c2ffd6 0%,#81f4a6 23%,#4cde83 52%,#27c66a 100%);
- border-color:#209f57;color:#06391f;
-}
-.bed-master .bed-tile.pain-none{--tactile-edge:#168f49;--tactile-highlight:#e7ffed}
-.bed-pain-legend .legend-none{box-shadow:inset 0 1px 1px #ffffffb0}
-@media(forced-colors:active){.bed-tile.occupied.pain-none,.bed-pain-legend .legend-none{background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none}}
+/* V0.5.26 — approved Classic iOS clinical glass palette */
+.bed-tile.occupied.pain-none,.bed-pain-legend .legend-none{background:linear-gradient(165deg,#87f4a4,#34c759 55%,#24ae48);border-color:#21983d;color:#07391a}
+.bed-master .bed-tile.pain-none{--tactile-edge:#21983d;--tactile-highlight:#ffffffa0}
+.bed-pain-legend .legend-none{background:linear-gradient(165deg,#87f4a4,#34c759);box-shadow:inset 0 1px 1px #ffffff80}
+.bed-tile.occupied.pain-mild,.bed-pain-legend .legend-mild{background:linear-gradient(165deg,#fff49e,#ffcc00 55%,#efb900);border-color:#cca000;color:#594400}
+.bed-master .bed-tile.pain-mild{--tactile-edge:#cca000;--tactile-highlight:#ffffffa0}
+.bed-pain-legend .legend-mild{background:linear-gradient(165deg,#fff49e,#ffcc00);box-shadow:inset 0 1px 1px #ffffff80}
+.bed-tile.occupied.pain-raised,.bed-pain-legend .legend-raised{background:linear-gradient(165deg,#ffc078,#ff9500 55%,#ed8100);border-color:#cb6d00;color:#542900}
+.bed-master .bed-tile.pain-raised{--tactile-edge:#cb6d00;--tactile-highlight:#ffffffa0}
+.bed-pain-legend .legend-raised{background:linear-gradient(165deg,#ffc078,#ff9500);box-shadow:inset 0 1px 1px #ffffff80}
+.bed-tile.occupied.pain-high,.bed-pain-legend .legend-high{background:linear-gradient(165deg,#ff8780,#ff3b30 55%,#ed2923);border-color:#c51f1a;color:#ffffff}
+.bed-master .bed-tile.pain-high{--tactile-edge:#c51f1a;--tactile-highlight:#ffffffa0}
+.bed-pain-legend .legend-high{background:linear-gradient(165deg,#ff8780,#ff3b30);box-shadow:inset 0 1px 1px #ffffff80}
+.bed-pain-legend .legend-pending{background:linear-gradient(165deg,#f5f6f8,#e5e9ef);border-color:#c4cbd5;color:#515964}
+.bed-pain-legend .legend-empty{background:linear-gradient(165deg,#fff,#f9fafb);border-color:#c4cbd5;color:#626b78}
+/* Maintain the approved white severe-pain text with a subtle dark outline for legibility. */
+.bed-tile.occupied.pain-high,.bed-pain-legend .legend-high{text-shadow:0 1px 2px #710e0e,0 0 2px #710e0e}
+@media(forced-colors:active){.bed-tile.occupied:is(.pain-none,.pain-mild,.pain-raised,.pain-high),.bed-pain-legend span{background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none;text-shadow:none}}

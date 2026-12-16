@@ -204,3 +204,6 @@ Restores the exact pre-V0.5.23 clinical bed and legend palette and colour-specif
 
 ## V0.5.25 — luminous emerald glass
 Zero-pain bed tiles and legend use a bright emerald gradient with a light reflective top, deep green raised edge and dark readable text. Other pain bands, full-width legend, navigation and tactile press effects remain unchanged. CSS only; no clinical or database changes.
+
+## V0.5.26 — approved Classic iOS clinical glass
+Applies the selected Option 1 palette: green #34c759, yellow #ffcc00, orange #ff9500 and red #ff3b30, with the preview's gradient endpoints and coordinated raised edges. Severe white text has a subtle dark shadow for readability. Six equal legend cells, tactile Back controls, reduced-motion support and all clinical thresholds unchanged. No database or permission changes.
