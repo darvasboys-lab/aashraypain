@@ -174,3 +174,6 @@ Adds OPD to the shared directory and ward filters with five initial numbered vir
 
 ## V0.5.15 — OPD first
 OPD is listed first in the shared ward directory, ward selectors and registration options, with the existing inpatient ward order preserved. All wards remains the default dashboard filter. The API orders OPD first without modifying existing catalogue IDs, capacity or stored display-order values. No additional database migration.
+
+## V0.5.16 — balanced compact ward grid
+OPD and PHO share the first row; BMT and Day Care share the second; Fourth Floor takes half the third row, with Private 1 and Private 2 each taking a quarter. All ward buttons retain the glass theme, touch height, selection and occupancy indicators. Responsive private-room text can wrap at the space on narrow screens. No clinical or database changes.

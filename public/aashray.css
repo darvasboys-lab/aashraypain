@@ -256,3 +256,10 @@ button.discharge-button:hover{border-color:#a86d76;background:#faf3f4}
 
 /* V0.5.14 — compact OPD capacity action */
 .opd-add-slot{display:block;width:100%;margin-top:10px;color:#465568;border:1px dashed #bfc8d3;background:rgba(255,255,255,.65);font-size:13px;min-height:44px;border-radius:13px}
+
+/* V0.5.16 — two normal ward widths; private rooms divide the final half equally. */
+.ward-picker{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ward-picker>.ward-tile{grid-column:span 2;min-width:0}
+.ward-picker>.ward-tile[data-ward="Private 1"],.ward-picker>.ward-tile[data-ward="Private 2"]{grid-column:span 1;padding-inline:8px}
+.ward-picker>.ward-tile[data-ward="Private 1"] .ward-tile-title,.ward-picker>.ward-tile[data-ward="Private 2"] .ward-tile-title{font-size:clamp(11px,3.3vw,14px);overflow-wrap:normal;word-break:normal}
+@media(max-width:375px){.ward-picker>.ward-tile[data-ward="Private 1"],.ward-picker>.ward-tile[data-ward="Private 2"]{padding-inline:5px}}
