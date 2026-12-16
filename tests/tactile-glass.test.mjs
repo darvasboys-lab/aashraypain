@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
+const css=readFileSync(new URL('../public/aashray.css',import.meta.url),'utf8');
+const tactile=css.slice(css.indexOf('/* V0.5.22'));
+test('raised ward and bed edges compress during a press',()=>{assert.match(tactile,/0 6px 0 var\(--tactile-edge\)/);assert.match(tactile,/translateY\(5px\) scale\(\.985\)/);assert.match(tactile,/0 1px 0 var\(--tactile-edge\)/);assert.match(tactile,/row-gap:14px/);});
+test('clinical pain depth accents and accessible motion alternatives remain',()=>{for(const [band,edge] of [['none','#8dc4a3'],['mild','#d6b06d'],['raised','#d68d7b'],['high','#83212a']])assert.ok(tactile.includes('.bed-master .bed-tile.pain-'+band+'{--tactile-edge:'+edge));assert.match(tactile,/@media\(prefers-reduced-motion:reduce\)/);assert.match(tactile,/transform:none/);assert.match(tactile,/@media\(forced-colors:active\)/);});

@@ -192,3 +192,6 @@ Removes the application-defined 1000-slot ceiling in hosted and preview modes. U
 
 ## V0.5.21 — five-second Silver Star cycle
 Repeats the existing silver reflection and star animation every five seconds instead of ten, keeping the same 1.2-second sweep and gentle star transitions. Star remains visible between sweeps; reduced-motion fallback unchanged. No clinical or database changes.
+
+## V0.5.22 — deeper tactile glass
+Ward and bed tiles now have a six-pixel raised edge, enhanced top reflection and five-pixel press travel. Primary buttons and OPD Add more gain matching proportional depth. Row spacing allows the raised edges to remain visible. Existing selected-ward treatment, pain severity colours, touch target sizes and accessibility preferences are retained. CSS presentation only; no database, access control, or clinical workflow changes. The frozen Glass UI V1.0 archive is unchanged.
