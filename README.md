@@ -195,3 +195,6 @@ Repeats the existing silver reflection and star animation every five seconds ins
 
 ## V0.5.22 — deeper tactile glass
 Ward and bed tiles now have a six-pixel raised edge, enhanced top reflection and five-pixel press travel. Primary buttons and OPD Add more gain matching proportional depth. Row spacing allows the raised edges to remain visible. Existing selected-ward treatment, pain severity colours, touch target sizes and accessibility preferences are retained. CSS presentation only; no database, access control, or clinical workflow changes. The frozen Glass UI V1.0 archive is unchanged.
+
+## V0.5.23 — muted clinical glass legend
+The six bed severity legend labels (0, 1–3, 4–6, 7+, Pending, Vacant) now fill a single full-width equal-column grid. Occupied bed tiles and legend use coordinated muted sage, sand, peach, rose and slate with dark readable text, keeping numeric severity labels and tactile edges. No severity thresholds, clinical logic, permissions or data changed.

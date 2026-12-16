@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
+const css=readFileSync(new URL('../public/aashray.css',import.meta.url),'utf8'),js=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+const palette=css.slice(css.indexOf('/* V0.5.23'));
+test('full-width six equal legend cells retain every severity and occupancy label',()=>{assert.match(palette,/grid-template-columns:repeat\(6,minmax\(0,1fr\)\);width:100%/);assert.match(palette,/white-space:nowrap/);const legend=js.slice(js.indexOf('function bedPainLegend(){'),js.indexOf('function selectBedWard('));for(const label of ['0','1–3','4–6','7+','Pending','Vacant'])assert.ok(legend.includes('>'+label+'</span>'));});
+test('clinical bed and legend palette is coordinated without changing severity names',()=>{for(const band of ['none','mild','raised','high','pending'])assert.ok(palette.includes('.bed-tile.occupied.pain-'+band+',.bed-pain-legend .legend-'+band+'{background:linear-gradient'));assert.match(palette,/@media\(forced-colors:active\)/);});
