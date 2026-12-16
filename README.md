@@ -207,3 +207,6 @@ Zero-pain bed tiles and legend use a bright emerald gradient with a light reflec
 
 ## V0.5.26 — approved Classic iOS clinical glass
 Applies the selected Option 1 palette: green #34c759, yellow #ffcc00, orange #ff9500 and red #ff3b30, with the preview's gradient endpoints and coordinated raised edges. Severe white text has a subtle dark shadow for readability. Six equal legend cells, tactile Back controls, reduced-motion support and all clinical thresholds unchanged. No database or permission changes.
+
+## V0.5.27 — dashboard troubleshooting preview
+Approved Doctor accounts can open the isolated four-role synthetic demonstration from My account settings in a separate browser tab. The existing preview build has no database binding or staff credentials, and only sample records. No live role switching, additional clinical access, account changes or HOD permissions. Build and deploy the static preview independently using `node preview/build.mjs` and `wrangler deploy --config wrangler.preview.toml`.

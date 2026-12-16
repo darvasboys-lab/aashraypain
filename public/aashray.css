@@ -359,3 +359,6 @@ button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 /* Maintain the approved white severe-pain text with a subtle dark outline for legibility. */
 .bed-tile.occupied.pain-high,.bed-pain-legend .legend-high{text-shadow:0 1px 2px #710e0e,0 0 2px #710e0e}
 @media(forced-colors:active){.bed-tile.occupied:is(.pain-none,.pain-mild,.pain-raised,.pain-high),.bed-pain-legend span{background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none;text-shadow:none}}
+
+/* V0.5.27 — isolated dashboard troubleshooting link */
+.dashboard-preview-link{display:flex;align-items:center;justify-content:center;min-height:44px;padding:10px 12px;margin-bottom:5px;text-align:center;text-decoration:none;font-size:13px;font-weight:650;color:#344357;border:1px solid #c5ced9;border-radius:13px;background:linear-gradient(155deg,#fff,#e7ecf3);box-shadow:inset 0 1px 1px #fff,0 4px 0 #bcc7d4,0 6px 9px #34435715;transition:transform .12s,box-shadow .12s;touch-action:manipulation}.dashboard-preview-link:active{transform:translateY(3px);box-shadow:inset 0 2px 5px #34435723,0 1px 0 #bcc7d4}.dashboard-preview-link:focus-visible{outline:2px solid #607895;outline-offset:3px}@media(prefers-reduced-motion:reduce){.dashboard-preview-link{transition:none}.dashboard-preview-link:active{transform:none}}
