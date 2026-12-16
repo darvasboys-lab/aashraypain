@@ -180,3 +180,6 @@ OPD and PHO share the first row; BMT and Day Care share the second; Fourth Floor
 
 ## V0.5.17 — colourful home-screen identity
 Adds a dedicated teal-to-indigo AASHRAY icon with a white heart, medical cross and silver star. SVG favicon, 192/512 PNG icons and a separate maskable Android icon are included in a standalone web app manifest. The in-app Glass UI stays unchanged. No service worker or offline patient-data caching added. Existing installed shortcuts may retain their old icon until removed and recreated. No database changes.
+
+## V0.5.18 — compact mobile dashboard
+Approved compact layout: rounds title and ward selector share a non-wrapping grid row, with the date below the title. Removes duplicate hosted role heading (preview role switcher retained). Patient directory combines active and discharged records in two segmented buttons for Doctor/HOD, while OT/Counsellor retain only active patients. Active list follows the selected ward; archive remains all wards as before. History, assessment, discharge and HOD purge actions retained; tab selection survives refresh and resets on session/preview role change. Glass styling and ward layout unchanged. No database changes.
