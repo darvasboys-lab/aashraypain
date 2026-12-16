@@ -5,7 +5,7 @@ const strip=s=>s.replace(/^export /gm,'');
 const runtime='(()=>{\n'+strip(read('src/scoring.mjs'))+'\n'+strip(read('src/review.mjs'))+'\n'+read('public/specialist.mjs').replace(/^export \{specialist\};$/m,'globalThis.AASHRAY_SPECIALIST=specialist;')+'\n'+read('preview/runtime.js')+'\n})();';
 writeFileSync(new URL('preview.js',out),runtime);
 let html=read('public/index.html').replace('<main>','<main><div class="preview-banner">Interactive demonstration · sample data only · refresh to reset</div>').replace('<script src="/app.js','<script src="/preview.js"></script><script src="/app.js');
-html=html.replace('<title>PGICH – AASHRAY</title>','<title>PGICH – AASHRAY | Demonstration</title>');
+html=html.replace('<title>AASHRAY</title>','<title>AASHRAY | Demonstration</title>');
 writeFileSync(new URL('index.html',out),html);
 copyFileSync(new URL('public/app.js',root),new URL('app.js',out));
 writeFileSync(new URL('aashray.css',out),read('public/aashray.css')+'\n.preview-banner{font-size:11px;font-weight:650;text-align:center;padding:7px 4px;color:#626b78;background:transparent;border-radius:10px;margin:8px 0}.preview-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;background:rgba(215,222,232,.65);border:1px solid rgba(255,255,255,.8);border-radius:15px;width:100%;min-width:0}.preview-tabs button{min-height:44px;font-size:12px;padding:6px 2px;border:1px solid transparent;background:transparent;color:#526174;border-radius:11px;box-shadow:none}.preview-tabs button.active{background:#fff;color:#20242b;border-color:#d8dee6;box-shadow:0 2px 5px rgba(32,43,59,.10)}.preview-tabs button:focus-visible{outline-offset:1px}@media(max-width:375px){.preview-tabs button{font-size:11px}}');

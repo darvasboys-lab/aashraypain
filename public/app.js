@@ -39,7 +39,7 @@ const complete=(id,r)=>daily(id,r)?.state==='Completed';const patient=()=>patien
 function roleChip(id,r){let x=daily(id,r);return x?.state==='Completed'?pill(r==='Doctor'?color(x.score):'gray',r+': '+(r==='Doctor'?x.score+'/'+(x.scale==='NIPS'?7:10):'Seen · score pending')):pill('gray',r+': '+(x?.state||'Pending'))}
 function nav(){
  const el=document.querySelector('#tabs');
- document.title='PGICH – AASHRAY | '+roleNames[role]; const profile=getProfile(); document.querySelector('#staff-caption').textContent=profile.name?[formatStaffName(profile.name),profile.designation].filter(Boolean).join(' · '):'';
+ document.title='AASHRAY | '+roleNames[role]; const profile=getProfile(); document.querySelector('#staff-caption').textContent=profile.name?[formatStaffName(profile.name),profile.designation].filter(Boolean).join(' · '):'';
  el.innerHTML=globalThis.AASHRAY_PREVIEW?`<div class="preview-tabs" aria-label="Demonstration roles">${['Doctor','OT','Counsellor','HOD'].map(r=>`<button type="button" aria-pressed="${r===role}" class="${r===role?'active':''}" onclick="switchRole('${r}')">${r==='OT'?'OT':r}</button>`).join('')}</div>`:`<div class="role-heading"><strong>${roleNames[role]}</strong></div>`;
 }
 async function switchRole(r){
@@ -376,7 +376,7 @@ function chooseOnboardingRole(r){if(!Object.hasOwn(roleNames,r)||signedAccount)r
 function changeOnboardingRole(){if(signedAccount)return;try{localStorage.removeItem(onboardingKey)}catch{}onboardingRole=null;signupMode=false;showLogin()}
 function showLogin(message='',notice=false){
  document.querySelector('.account-settings').hidden=true;paintReview();paintStaffAccounts();
- document.title='PGICH – AASHRAY';
+ document.title='AASHRAY';
  const el=document.querySelector('#app');
  if(!onboardingRole){
   el.innerHTML=`<section class="card login-card onboarding-card"><h2>Who are you?</h2><p class="quiet">Select your professional role. We will remember it on this device.</p><div class="onboarding-roles">${[['Doctor','Pain & comfort'],['OT','Mobility & function'],['Counsellor','Psychosocial care'],['HOD','Supervision & approvals']].map(([r,hint])=>`<button type="button" onclick="chooseOnboardingRole('${r}')"><strong>${roleNames[r]}</strong><small>${hint}</small></button>`).join('')}</div></section>`;return;

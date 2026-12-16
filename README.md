@@ -159,3 +159,6 @@ Replaces the staff profile timing panel with two small muted text lines inside t
 
 ## V0.5.10 — compact ward, bed and duration line
 In HOD staff profiles, patient name is on its own line; ward, bed and recorded visit duration share the next small muted line. Date and start/end time remain below. No timing or database changes.
+
+## V0.5.11 — AASHRAY silver wordmark
+The common header and browser title now read AASHRAY, retaining the medical emblem and Care · Comfort · Compassion · Hope tagline. A restrained silver shimmer passes across the letters for approximately 1.5 seconds every 10 seconds. The emblem and surrounding layout remain stationary; reduced-motion and forced-color users see a static readable wordmark. Institutional attribution in the guide remains unchanged. No clinical or database changes. The frozen AASHRAY Glass v1.0 archive is unchanged.
