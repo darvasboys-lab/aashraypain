@@ -15,8 +15,10 @@ test('wordmark shimmer repeats every ten seconds with accessibility fallback',()
  assert.match(css,/animation:aashray-silver-shimmer 10s linear infinite/);
  assert.match(css,/0%,82%\{background-position:100% 0\}94%,100%\{background-position:0% 0\}/);
  assert.match(css,/animation:aashray-silver-star 10s ease-in-out infinite/);
- assert.match(css,/92%\{opacity:0;transform:scale\(0\)/);
- assert.match(css,/95%\{opacity:\.95;transform:scale\(1\)/);
- assert.match(css,/\.brand-star\{display:none;animation:none\}/);
+ assert.match(css,/0%,79%\{opacity:\.9;transform:scale\(\.85\)\}/);
+ assert.match(css,/82%,94%\{opacity:0;transform:scale\(\.35\)\}/);
+ assert.match(css,/96\.5%\{opacity:1;transform:scale\(1\)\}/);
+ assert.match(css,/100%\{opacity:\.9;transform:scale\(\.85\)\}/);
+ assert.match(css,/\.brand-star\{animation:none;opacity:\.9;transform:scale\(\.85\)\}/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\),\(forced-colors:active\)\{\.brand-shimmer\{animation:none;background:none/);
 });

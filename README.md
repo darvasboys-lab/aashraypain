@@ -165,3 +165,6 @@ The common header and browser title now read AASHRAY, retaining the medical embl
 
 ## V0.5.12 — Silver Star shimmer
 The silver reflection sweeps left to right across AASHRAY, resolving into a tiny four-point silver sparkle beside the final Y, then fading. One synchronized ten-second CSS cycle, no layout movement, decorative SVG excluded from accessibility tree, and static wordmark in reduced-motion or forced-colors modes. No clinical or database changes.
+
+## V0.5.13 — persistent Silver Star
+The tiny silver star stays visible beside the final Y throughout the resting phase, gently contracts and disappears just before the shimmer, remains hidden while the reflection sweeps across the name, then reappears and settles at the end. Ten-second cycle; static star remains visible with reduced motion. No database changes.
