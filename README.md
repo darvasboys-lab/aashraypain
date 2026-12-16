@@ -213,3 +213,6 @@ Approved Doctor accounts can open the isolated four-role synthetic demonstration
 
 ## V0.5.28 — live dashboard only
 Removes the external synthetic demonstration link and associated styling from live account settings. The existing Doctor clinical overview continues to use actual authenticated API data. The standalone preview build remains isolated for development; no preview controls or sample records are introduced into live staff access. No authorization, database, or clinical workflow changes.
+
+## V0.5.29 — tinted sex selection
+Registration Male and Female choices use blue and pink raised glass buttons with stronger selected tint, checkmark and tactile press effect. Existing M/F values, required selection, registration API and all stored records remain unchanged.
