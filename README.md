@@ -135,3 +135,6 @@ Owner reports institutional approval. Removed the staff-evaluation banner and pr
 
 ## V0.5.2 — in-app Read me
 A circled information button in the shared header opens an offline-content guide with eight expandable sections: onboarding, Doctor pain methods and colour legend, Counsellor daily and formal instruments, OT, HOD, ward directory and patient journey, recorded data/access, and source/protocol interpretation. All 12 specialist catalog entries are covered with actual implemented methods, distinguishing calculated scores from official external result entry. Guide contains no patient data, network calls or new permissions. The same guide is included in the developer preview. No database, scoring, authentication or PEWS changes.
+
+## V0.5.3 — full instrument names
+Pain scale headings, age preview, fallback controls, timeline and summary chips now display the abbreviation followed by the full name in parentheses on a smaller second line. Specialist assessment selections show the same expanded label beneath the native dropdown; Read me headings follow the same design. Native dropdown options and narrative/copyable clinical text remain readable plain text. No scoring or storage changes.
