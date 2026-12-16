@@ -283,13 +283,33 @@ function specialistLabel(c){const [abbr,name]=specialistNames[c.id]||[c.name,c.n
 function summaryScore(r){return fullPainScale(r.scale)+' — '+recordedPain(r).label+' – '+painCategory(r.score)}
 function visitTime(r){return r.end||r.start||''}
 function newestVisits(rows){return [...rows].sort((a,b)=>visitTime(b).localeCompare(visitTime(a)))}
+
+function visitElapsedSeconds(v){
+ if(!v.start||!v.end)return null;
+ const start=Date.parse(v.start),end=Date.parse(v.end);
+ if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)return null;
+ return Math.round((end-start)/1000);
+}
+function durationText(seconds){
+ if(!Number.isFinite(seconds)||seconds<0)return 'Not recorded';
+ const h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),s=seconds%60;
+ return [h?h+' hr':'',m?m+' min':'',s||(!h&&!m)?s+' sec':''].filter(Boolean).join(' ');
+}
+function profileVisitTiming(v){
+ const elapsed=visitElapsedSeconds(v);
+ const start=v.start&&Number.isFinite(Date.parse(v.start))?v.start:null,end=v.end&&Number.isFinite(Date.parse(v.end))?v.end:null;
+ const clock=t=>t?esc(datefmt(t)):'Not recorded';
+ const differentDay=start&&end&&summaryDay(start)!==summaryDay(end);
+ return '<div class="profile-visit-timing"><div class="profile-duration"><small>Recorded visit duration</small><strong>'+esc(elapsed===null?(start&&!v.end?'Not finished':'Not recorded'):durationText(elapsed))+'</strong></div><div class="profile-visit-clocks"><div><small>Started · '+esc(start?summaryDay(start):'—')+'</small><strong>'+clock(start)+'</strong></div><div><small>Finished'+(differentDay?' · '+esc(summaryDay(end)):'')+'</small><strong>'+clock(end)+'</strong></div></div><small class="profile-timezone">IST · assessment start to save</small></div>';
+}
+
 function visitThread(rows,showPatient=false){
  if(!rows.length)return '<p class="quiet">No visits recorded yet.</p>';
  return '<ol class="visit-thread" aria-label="Visit history, latest first">'+newestVisits(rows).map((v,i)=>{
   const pain=recordedPain(v),tone=pain?.tone||'pending',date=summaryDay(visitTime(v))||summaryDay(v.day)||'Date not recorded';
-  const elapsed=v.start&&v.end?Math.round((Date.parse(v.end)-Date.parse(v.start))/1000):null;
+  const elapsed=visitElapsedSeconds(v);
   const staff=(v.staff||'').replace(/ \(self-reported demo [^)]+\)$/,'');
-  return `<li class="thread-item thread-${tone}"><div class="thread-date">${esc(date)}${i===0?' · Latest':''}</div><article class="thread-card"><div class="thread-head"><div><strong>${esc(roleNames[v.role]||v.role)}</strong>${staff?`<small>${esc(formatStaffName(staff,v.role))}</small>`:''}${showPatient?`<small>${esc(v.name)} · ${esc(wardName(v.ward))} · Bed ${esc(v.bed)}</small>`:''}</div><span class="thread-state">${esc(v.state||'Unfinished')}</span></div>${pain?`<div class="thread-score"><strong>${pain.label}</strong><span>${scaleLabel(v.scale)}<small>${esc(painCategory(v.score))}</small></span></div>`:''}<p class="thread-time">${v.start?datefmt(v.start)+' IST':'Start not recorded'}${v.end?' – '+datefmt(v.end)+' IST':''}${Number.isFinite(elapsed)&&elapsed>=0?' · '+elapsed+' s':''}</p>${v.notes?`<p class="thread-note"><strong>Findings:</strong> ${esc(v.notes)}</p>`:''}${v.plan?`<p class="thread-note"><strong>Plan:</strong> ${esc(v.plan)}</p>`:''}</article></li>`;
+  return `<li class="thread-item thread-${tone}"><div class="thread-date">${esc(date)}${i===0?' · Latest':''}</div><article class="thread-card"><div class="thread-head"><div><strong>${esc(roleNames[v.role]||v.role)}</strong>${staff?`<small>${esc(formatStaffName(staff,v.role))}</small>`:''}${showPatient?`<small>${esc(v.name)} · ${esc(wardName(v.ward))} · Bed ${esc(v.bed)}</small>`:''}</div><span class="thread-state">${esc(v.state||'Unfinished')}</span></div>${pain?`<div class="thread-score"><strong>${pain.label}</strong><span>${scaleLabel(v.scale)}<small>${esc(painCategory(v.score))}</small></span></div>`:''}${showPatient?profileVisitTiming(v):`<p class="thread-time">${v.start?datefmt(v.start)+' IST':'Start not recorded'}${v.end?' – '+datefmt(v.end)+' IST':''}${Number.isFinite(elapsed)&&elapsed>=0?' · '+elapsed+' s':''}</p>`}${v.notes?`<p class="thread-note"><strong>Findings:</strong> ${esc(v.notes)}</p>`:''}${v.plan?`<p class="thread-note"><strong>Plan:</strong> ${esc(v.plan)}</p>`:''}</article></li>`;
  }).join('')+'</ol>';
 }
 function clinicalDate(value){
@@ -400,7 +420,7 @@ function closeStaffAccounts(){const d=document.querySelector('#staff-accounts-di
 let profileRequest=0;
 function staffProfileHtml(d){
  const p=d.profile,s=d.summary;
- return `<div class="staff-profile-head"><h3>${esc(formatStaffName(p.name,p.role))}</h3><small>${esc(p.username)} · ${esc(roleNames[p.role])} · ${esc(p.status)}</small><p class="quiet">Read-only supervision · ${esc(summaryDay(d.day))}</p></div><div class="profile-stats"><div><strong>${s.completed}</strong><small>Visits today</small></div><div><strong>${s.patients}</strong><small>Patients today</small></div><div><strong>${s.visits}</strong><small>Total visits started</small></div></div><h3>Visit history</h3><p class="quiet">Latest 100 visits · server-recorded documentation times.</p>${visitThread(d.visits,true)}<h3>Patient registrations · ${s.registrations}</h3>${d.registrations.length?d.registrations.map(r=>`<div class="profile-registration"><strong>${esc(r.name)}</strong><small>${esc(wardName(r.ward))} · ${esc(r.bed)} · ${esc(summaryDay(r.time))} · ${datefmt(r.time)} IST</small></div>`).join(''):'<p class="quiet">No registrations yet.</p>'}<p class="quiet">Older self-reported records are not automatically attributed to this account.</p>`;
+ return `<div class="staff-profile-head"><h3>${esc(formatStaffName(p.name,p.role))}</h3><small>${esc(p.username)} · ${esc(roleNames[p.role])} · ${esc(p.status)}</small><p class="quiet">Read-only supervision · ${esc(summaryDay(d.day))}</p></div><div class="profile-stats"><div><strong>${s.completed}</strong><small>Visits today</small></div><div><strong>${s.patients}</strong><small>Patients today</small></div><div><strong>${s.visits}</strong><small>Total visits started</small></div></div><h3>Visit history</h3><p class="quiet">Latest 100 visits · recorded duration from assessment start to save. This may differ from actual bedside contact time.</p>${visitThread(d.visits,true)}<h3>Patient registrations · ${s.registrations}</h3>${d.registrations.length?d.registrations.map(r=>`<div class="profile-registration"><strong>${esc(r.name)}</strong><small>${esc(wardName(r.ward))} · ${esc(r.bed)} · ${esc(summaryDay(r.time))} · ${datefmt(r.time)} IST</small></div>`).join(''):'<p class="quiet">No registrations yet.</p>'}<p class="quiet">Older self-reported records are not automatically attributed to this account.</p>`;
 }
 async function openStaffProfile(accountId){
  if(signedAccount?.role!=='HOD')return;
