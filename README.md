@@ -177,3 +177,6 @@ OPD is listed first in the shared ward directory, ward selectors and registratio
 
 ## V0.5.16 — balanced compact ward grid
 OPD and PHO share the first row; BMT and Day Care share the second; Fourth Floor takes half the third row, with Private 1 and Private 2 each taking a quarter. All ward buttons retain the glass theme, touch height, selection and occupancy indicators. Responsive private-room text can wrap at the space on narrow screens. No clinical or database changes.
+
+## V0.5.17 — colourful home-screen identity
+Adds a dedicated teal-to-indigo AASHRAY icon with a white heart, medical cross and silver star. SVG favicon, 192/512 PNG icons and a separate maskable Android icon are included in a standalone web app manifest. The in-app Glass UI stays unchanged. No service worker or offline patient-data caching added. Existing installed shortcuts may retain their old icon until removed and recreated. No database changes.
