@@ -31,24 +31,29 @@ async function api(path,b,r){
  if(!allRoles.includes(r))throw Error('Invalid demonstration role');
  if(path==='data'){
   const records=visits.filter(v=>v.end&&(r==='HOD'||v.role===r||v.role==='Doctor')).map(v=>r==='HOD'||v.role===r?v:{id:v.id,day:v.day,role:v.role,score:v.score,scale:v.scale,state:v.state,staff:'',notes:'',plan:''}).sort((a,b)=>String(a.end||a.day).localeCompare(String(b.end||b.day)));
-  return clone({patients,wards,beds,records,day:today()});
+  const active=patients.filter(p=>!p.dischargedAt),archivedPatients=['Doctor','HOD'].includes(r)?patients.filter(p=>p.dischargedAt):[],ids=new Set([...active,...archivedPatients].map(p=>p.id));return clone({patients:active,archivedPatients,wards,beds,records:records.filter(v=>ids.has(v.id)),day:today()});
+ }
+ if(path==='discharge'){
+  if(!['Doctor','HOD'].includes(r))throw Error('Doctor or HOD only');
+  const p=patients.find(p=>p.id===b.id&&!p.dischargedAt&&p.crLast4===b.crLast4);if(!p)throw Error('Admission already discharged or CR does not match');
+  p.dischargedAt=new Date().toISOString();return {ok:true};
  }
  if(path==='register'){
   if(!b.name||!/^[0-9]{4}$/.test(b.crLast4)||!['M','F'].includes(b.sex)||!Number.isInteger(b.months)||b.months<0||b.months>1440)throw Error('Invalid sample patient details');
-  if(!beds.some(x=>x.ward===b.ward&&x.bed===b.bed)||patients.some(p=>p.ward===b.ward&&p.bed===b.bed))throw Error('Select a vacant bed');
+  if(!beds.some(x=>x.ward===b.ward&&x.bed===b.bed)||patients.some(p=>!p.dischargedAt&&p.ward===b.ward&&p.bed===b.bed))throw Error('Select a vacant bed');
   const p={id:uuid(),name:b.name,crLast4:b.crLast4,sex:b.sex,months:b.months,ward:b.ward,bed:b.bed,admittedAt:new Date().toISOString(),dischargedAt:null};
   patients.push(p);registrations.push({...p,accountId:account(r).id,time:p.admittedAt});return {id:p.id};
  }
  if(path==='start'){
   if(!roles.includes(r))throw Error('Select a clinical role');
-  const p=patients.find(p=>p.id===b.id&&p.crLast4===b.crLast4&&p.name===b.name);if(!p)throw Error('Sample patient not found');
+  const p=patients.find(p=>!p.dischargedAt&&p.id===b.id&&p.crLast4===b.crLast4&&p.name===b.name);if(!p)throw Error('Sample patient not found');
   const v={id:p.id,visitId:uuid(),accountId:account(r).id,role:r,staff:account(r).name,start:new Date().toISOString(),end:null};visits.push(v);return {id:v.visitId,start:v.start};
  }
  if(path==='finish'){
   const v=visits.find(v=>v.visitId===b.visitId&&v.role===r&&!v.end);if(!v||!states.includes(b.state))throw Error('Invalid sample visit');
   const done=b.state==='Completed',scored=done&&r==='Doctor';
   if((!done||r!=='Doctor')&&!b.notes)throw Error('Enter observations or reason');
-  const p=patients.find(p=>p.id===v.id);if(scored&&!allowedScales(p.months).includes(b.scale))throw Error('Scale not available for this age');
+  const p=patients.find(p=>p.id===v.id);if(p?.dischargedAt)throw Error('Patient discharged; assessment is closed');if(scored&&!allowedScales(p.months).includes(b.scale))throw Error('Scale not available for this age');
   const score=scored?painScore(b.scale,b.items,b.direct):null,end=new Date().toISOString();
   const formal=b.specialist?.length?(done&&r!=='Doctor'?specialist.evaluate(b.specialist,r,p.months):(()=>{throw Error('Invalid formal assessment role or state')})()):[];Object.assign(v,{end,day:istDay(end),state:b.state,scale:scored?b.scale:null,score,notes:[b.notes,specialist.describe(formal)].filter(Boolean).join('\n'),plan:b.plan,items:formal.length?JSON.stringify({specialist:formal}):null});return {ok:true};
  }

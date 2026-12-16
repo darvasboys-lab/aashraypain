@@ -40,7 +40,9 @@ export default {async fetch(req,env){
   const wards=await env.DB.prepare('SELECT name,display_name,bed_count,display_order FROM ward_catalog ORDER BY display_order').all();
   const beds=await env.DB.prepare('SELECT b.ward,b.bed,b.cubicle,b.sort_index FROM ward_beds b JOIN ward_catalog w ON w.name=b.ward ORDER BY w.display_order,b.sort_index').all();
   const visible=legacy||account.role==='HOD'?rows.results:rows.results.filter(r=>r.role===account.role||r.role==='Doctor').map(r=>r.role===account.role?r:{id:r.id,day:r.day,role:r.role,score:r.score,scale:r.scale,state:r.state,staff:'',notes:'',plan:''});
-  return json({patients:patients.results,records:visible,wards:wards.results,beds:beds.results,day:istDay(Date.now())});
+  const archivedPatients=!legacy&&['Doctor','HOD'].includes(account.role)?(await env.DB.prepare("SELECT a.id,p.name,p.months,p.sex,p.cr_last4 AS crLast4,a.ward,a.bed,a.admitted_at AS admittedAt,a.discharged_at AS dischargedAt FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.discharged_at IS NOT NULL ORDER BY a.discharged_at DESC,a.id").all()).results:[];
+  const allowedIds=new Set([...patients.results,...archivedPatients].map(p=>p.id));
+  return json({patients:patients.results,archivedPatients,records:visible.filter(r=>allowedIds.has(r.id)),wards:wards.results,beds:beds.results,day:istDay(Date.now())});
  }
  if(req.method!=='POST')return json({error:'Not found'},404);
  const raw=await req.text();if(raw.length>16000)return json({error:'Request too large'},413);const b=JSON.parse(raw);
@@ -50,6 +52,14 @@ export default {async fetch(req,env){
   const day=istDay(Date.now());
   const rows=await env.DB.prepare("SELECT v.admission_id AS id,v.role,v.staff_id AS staff,v.staff_account_id AS accountId,v.started_at AS start,v.ended_at AS end,v.state,a.ward,a.bed,p.name FROM visits v JOIN admissions a ON a.id=v.admission_id JOIN patients p ON p.id=a.patient_id WHERE v.day=? AND v.state='Completed' AND v.role IN ('OT','Counsellor') ORDER BY v.ended_at,v.id").bind(day).all();
   return json({day,seconds:REVIEW_SECONDS,count:REVIEW_COUNT,alerts:shortVisitReview(rows.results)});
+ }
+ if(url.pathname==='/api/discharge'){
+  if(!account||!['Doctor','HOD'].includes(account.role))return json({error:'Doctor or HOD only'},403);
+  const id=clean(b.id,100),cr=clean(b.crLast4,4);
+  if(!/^[0-9]{4}$/.test(cr))return json({error:'Enter exactly four CR digits'},400);
+  const out=await env.DB.prepare("UPDATE admissions SET discharged_at=?,discharged_by=? WHERE id=? AND discharged_at IS NULL AND EXISTS(SELECT 1 FROM patients p WHERE p.id=admissions.patient_id AND p.cr_last4=?)").bind(new Date().toISOString(),account.id,id,cr).run();
+  if(!out.meta.changes)return json({error:'Admission already discharged or CR does not match'},409);
+  return json({ok:true});
  }
  if(url.pathname==='/api/register'){
   if(![...roles,'HOD'].includes(b.role))throw Error('Invalid role');
@@ -91,6 +101,7 @@ export default {async fetch(req,env){
  if(url.pathname==='/api/finish'){
   const v=await env.DB.prepare('SELECT * FROM visits WHERE id=?').bind(b.visitId).first();if(!v||v.ended_at)return json({error:'Unknown or already completed visit'},409);
   if(account&&(v.staff_account_id!==account.id||v.role!==account.role))return json({error:'Only the original assessor may finish this visit'},403);
+   if(!await env.DB.prepare('SELECT id FROM admissions WHERE id=? AND discharged_at IS NULL').bind(v.admission_id).first())return json({error:'Patient discharged; assessment is closed'},409);
   if(!states.includes(b.state))throw Error('Invalid outcome');let notes=clean(b.notes,4000);const plan=clean(b.plan,4000),done=b.state==='Completed';if((!done||v.role!=='Doctor')&&!notes)throw Error('Observations or reason required');
   const scored=done&&v.role==='Doctor';const scale=scored?b.scale:null;
   if(scored){const p=await env.DB.prepare('SELECT p.months FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.id=?').bind(v.admission_id).first();if(!p||!allowedScales(p.months).includes(scale))throw Error('Scale is not available for this age group');}

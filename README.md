@@ -120,3 +120,6 @@ HOD may permanently remove pending, approved or revoked non-HOD users from activ
 
 ## V0.4.7 — Ward-first bed directory
 All six ward names remain visible. Selecting a ward reveals only its beds; tapping again collapses them. Selection is independent of the existing patient-list filter and survives routine refreshes and return from registration. Vacant beds show the bed identifier only and register on tap; occupied beds retain patient names, clinical pain labels and existing actions. Raised glass press styling honors reduced-motion preferences. No database or assessment logic changes.
+
+## V0.4.8 — discharge and bed turnover
+Doctor and HOD can document an authorized discharge after CR confirmation. The admission receives an immutable discharge time and staff account ID (migration 0009). The bed is immediately available for a new admission with a new ID. Historical completed assessments and audit records are retained and visible in a collapsed Doctor/HOD discharge archive; OT/counsellor active lists exclude discharged patients. Unfinished visits remain in the audit history but cannot be completed after discharge. No clinical discharge decision is automated. Static preview simulates the same behavior. Apply migration 0009 to AASHRAY D1 before hosted deployment; never apply it to PEWS.

@@ -196,3 +196,22 @@ dialog::backdrop{background:rgba(34,44,58,.38);backdrop-filter:blur(4px);-webkit
 @media(hover:hover) and (pointer:fine){.bed-master .bed-tile:hover,.ward-tile:hover{filter:brightness(1.025);transform:translateY(-1px)}.bed-master .bed-tile:active,.ward-tile:active{transform:translateY(3px) scale(.97)}}
 @media(max-width:550px){.ward-picker{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ward-tile{min-height:64px;padding:9px 10px}.bed-master .bed-grid{gap:8px}}
 @media(prefers-reduced-motion:reduce){.ward-tile,.bed-master .bed-tile{transition:none}.ward-tile:active,.bed-master .bed-tile:active,.ward-tile:hover,.bed-master .bed-tile:hover{transform:none}}
+
+/* V0.4.8 — quiet, separated discharge action and read-only admission history */
+.occupied-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:stretch;margin-top:14px}
+.occupied-actions .primary,.occupied-actions .discharge-button{width:100%;min-height:48px;margin:0;font-size:14px}
+.occupied-actions .discharge-button:only-child{grid-column:1/-1}
+button.discharge-button{background:rgba(255,255,255,.78);color:#8b4e55;border:1px solid #dfcbd0;border-radius:13px;box-shadow:0 2px 5px #3443570a}
+button.discharge-button:hover{border-color:#a86d76;background:#faf3f4}
+#discharge-dialog{width:min(92vw,410px)}
+#discharge-dialog h2{margin-bottom:8px}
+.discharge-patient{font-weight:650;overflow-wrap:anywhere}
+.discharge-dialog-actions{display:grid;grid-template-columns:1fr 1.25fr;gap:8px;margin-top:14px}
+#discharge-dialog .discharge-confirm{background:#8b4e55;color:#fff;border-color:#8b4e55;border-radius:13px}
+.discharge-success{padding:12px 14px;border-radius:13px;color:#17633e;background:#e4f4eb;border:1px solid #c4e1cf;font-size:13px}
+.discharge-archive summary{font-size:14px}
+.archive-list{margin-top:10px;display:grid;gap:6px}
+.archive-patient{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:10px;min-height:52px}
+.archive-patient span:first-child{min-width:0;overflow-wrap:anywhere}
+.archive-patient small{display:block;font-weight:400;margin-top:3px}
+@media(max-width:375px){.occupied-actions{grid-template-columns:minmax(0,1fr) auto;gap:6px}.occupied-actions button{padding:8px 9px;font-size:12px}}
