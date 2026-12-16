@@ -253,3 +253,6 @@ button.discharge-button:hover{border-color:#a86d76;background:#faf3f4}
  @keyframes aashray-silver-star{0%,79%{opacity:.9;transform:scale(.85)}82%,94%{opacity:0;transform:scale(.35)}96.5%{opacity:1;transform:scale(1)}100%{opacity:.9;transform:scale(.85)}}
 }
 @media(prefers-reduced-motion:reduce),(forced-colors:active){.brand-shimmer{animation:none;background:none;color:inherit;-webkit-text-fill-color:currentColor}.brand-star{animation:none;opacity:.9;transform:scale(.85)}}
+
+/* V0.5.14 — compact OPD capacity action */
+.opd-add-slot{display:block;width:100%;margin-top:10px;color:#465568;border:1px dashed #bfc8d3;background:rgba(255,255,255,.65);font-size:13px;min-height:44px;border-radius:13px}

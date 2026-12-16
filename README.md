@@ -168,3 +168,6 @@ The silver reflection sweeps left to right across AASHRAY, resolving into a tiny
 
 ## V0.5.13 — persistent Silver Star
 The tiny silver star stays visible beside the final Y throughout the resting phase, gently contracts and disappears just before the shimmer, remains hidden while the reflection sweeps across the name, then reappears and settles at the end. Ten-second cycle; static star remains visible with reduced motion. No database changes.
+
+## V0.5.14 — OPD assessment slots
+Adds OPD to the shared directory and ward filters with five initial numbered virtual slots. Approved staff can tap Add more to create one additional persistent slot at a time (up to 1000). The database allocates the next number atomically and updates OPD capacity automatically. Inpatient capacity remains 71 beds. Existing registration, assessment and discharge workflows apply to OPD; Doctor/HOD discharge releases the slot for reuse. Apply migration 0011 before deployment. PEWS and frozen design archive unchanged.

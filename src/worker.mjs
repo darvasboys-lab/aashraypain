@@ -70,6 +70,12 @@ export default {async fetch(req,env){
   await env.DB.prepare('INSERT INTO patient_purge_requests(admission_id,actor,cr_last4,at,patient_id) VALUES(?,?,?,?,?)').bind(id,account.id,cr,new Date().toISOString(),p.patient_id).run();
   return json({ok:true});
  }
+ if(url.pathname==='/api/opd/add-slot'){
+  if(!account||!['Doctor','Counsellor','OT','HOD'].includes(account.role))return json({error:'Approved staff only'},403);
+  const out=await env.DB.prepare("INSERT INTO ward_beds(ward,bed,cubicle,sort_index) SELECT 'OPD',CAST(COALESCE(MAX(sort_index),0)+1 AS TEXT),NULL,COALESCE(MAX(sort_index),0)+1 FROM ward_beds WHERE ward='OPD' HAVING COUNT(*)<1000").run();
+  if(out.meta.changes!==1)return json({error:'OPD slot limit reached'},409);
+  return json({ok:true},201);
+ }
  if(url.pathname==='/api/register'){
   if(![...roles,'HOD'].includes(b.role))throw Error('Invalid role');
   const name=clean(b.name,100).toUpperCase().replace(/\s+/g,' '),cr=clean(b.crLast4,4);

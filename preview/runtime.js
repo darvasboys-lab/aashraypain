@@ -4,7 +4,7 @@ const allRoles=['Doctor','OT','Counsellor','HOD'];
 const today=()=>istDay(Date.now());
 const clone=x=>JSON.parse(JSON.stringify(x));
 const uuid=()=>crypto.randomUUID();
-const wards=[['PHO Ward','PHO Ward',24],['BMT Ward','BMT Ward',10],['PHO Day Care','Day Care Ward',20],['Fourth Floor','Fourth Floor',15],['Private 1','Private 1',1],['Private 2','Private 2',1]].map(([name,display_name,bed_count],i)=>({name,display_name,bed_count,display_order:i+1}));
+const wards=[['PHO Ward','PHO Ward',24],['BMT Ward','BMT Ward',10],['PHO Day Care','Day Care Ward',20],['Fourth Floor','Fourth Floor',15],['Private 1','Private 1',1],['Private 2','Private 2',1],['OPD','OPD',5]].map(([name,display_name,bed_count],i)=>({name,display_name,bed_count,display_order:i+1}));
 const beds=wards.flatMap(w=>Array.from({length:w.bed_count},(_,i)=>{const cubicle=w.name==='PHO Ward'?'ABCDEF'[Math.floor(i/4)]:null;return {ward:w.name,bed:cubicle?cubicle+(i%4+1):w.name==='PHO Day Care'?'D'+(i+1):w.name.startsWith('Private')?w.name:String(i+1),cubicle,sort_index:i+1}}));
 const account=r=>({id:'sample-'+r,username:'demo-'+r.toLowerCase(),name:'DEMO '+r.toUpperCase(),designation:roleNames[r],role:r,status:'approved'});
 let staff=[...roles.map(account),{...account('OT'),id:'sample-pending',username:'demo-new-user',name:'DEMO NEW USER',status:'pending'}];
@@ -38,6 +38,7 @@ async function api(path,b,r){
   const p=patients.find(p=>p.id===b.id&&!p.dischargedAt&&p.crLast4===b.crLast4);if(!p)throw Error('Admission already discharged or CR does not match');
   p.dischargedAt=new Date().toISOString();return {ok:true};
  }
+ if(path==='opd/add-slot'){const w=wards.find(w=>w.name==='OPD');if(w.bed_count>=1000)throw Error('OPD slot limit reached');const n=++w.bed_count;beds.push({ward:'OPD',bed:String(n),cubicle:null,sort_index:n});return {ok:true};}
  if(path==='register'){
   if(!b.name||!/^[0-9]{4}$/.test(b.crLast4)||!['M','F'].includes(b.sex)||!Number.isInteger(b.months)||b.months<0||b.months>1440)throw Error('Invalid sample patient details');
   if(!beds.some(x=>x.ward===b.ward&&x.bed===b.bed)||patients.some(p=>!p.dischargedAt&&p.ward===b.ward&&p.bed===b.bed))throw Error('Select a vacant bed');
