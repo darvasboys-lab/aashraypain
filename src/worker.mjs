@@ -72,9 +72,12 @@ export default {async fetch(req,env){
  }
  if(url.pathname==='/api/opd/add-slot'){
   if(!account||!['Doctor','Counsellor','OT','HOD'].includes(account.role))return json({error:'Approved staff only'},403);
-  const out=await env.DB.prepare("INSERT INTO ward_beds(ward,bed,cubicle,sort_index) SELECT 'OPD',CAST(COALESCE(MAX(sort_index),0)+1 AS TEXT),NULL,COALESCE(MAX(sort_index),0)+1 FROM ward_beds WHERE ward='OPD' HAVING COUNT(*)<1000").run();
-  if(out.meta.changes!==1)return json({error:'OPD slot limit reached'},409);
-  return json({ok:true},201);
+  // The capacity trigger also updates ward_catalog; D1 change metadata can
+  // include that update. Confirm the actual inserted slot via RETURNING.
+  if(!await env.DB.prepare("SELECT name FROM ward_catalog WHERE name='OPD'").first())return json({error:'OPD catalogue not initialized; apply database migrations'},409);
+  const slot=await env.DB.prepare("INSERT INTO ward_beds(ward,bed,cubicle,sort_index) SELECT 'OPD',CAST(COALESCE(MAX(sort_index),0)+1 AS TEXT),NULL,COALESCE(MAX(sort_index),0)+1 FROM ward_beds WHERE ward='OPD' RETURNING bed,sort_index").first();
+  if(!slot?.bed)return json({error:'Unable to confirm new OPD slot. Refresh the directory before retrying.'},500);
+  return json({ok:true,bed:slot.bed},201);
  }
  if(url.pathname==='/api/register'){
   if(![...roles,'HOD'].includes(b.role))throw Error('Invalid role');

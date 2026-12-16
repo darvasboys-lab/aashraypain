@@ -38,7 +38,7 @@ async function api(path,b,r){
   const p=patients.find(p=>p.id===b.id&&!p.dischargedAt&&p.crLast4===b.crLast4);if(!p)throw Error('Admission already discharged or CR does not match');
   p.dischargedAt=new Date().toISOString();return {ok:true};
  }
- if(path==='opd/add-slot'){const w=wards.find(w=>w.name==='OPD');if(w.bed_count>=1000)throw Error('OPD slot limit reached');const n=++w.bed_count;beds.push({ward:'OPD',bed:String(n),cubicle:null,sort_index:n});return {ok:true};}
+ if(path==='opd/add-slot'){const w=wards.find(w=>w.name==='OPD');const n=++w.bed_count;beds.push({ward:'OPD',bed:String(n),cubicle:null,sort_index:n});return {ok:true,bed:String(n)};}
  if(path==='register'){
   if(!b.name||!/^[0-9]{4}$/.test(b.crLast4)||!['M','F'].includes(b.sex)||!Number.isInteger(b.months)||b.months<0||b.months>1440)throw Error('Invalid sample patient details');
   if(!beds.some(x=>x.ward===b.ward&&x.bed===b.bed)||patients.some(p=>!p.dischargedAt&&p.ward===b.ward&&p.bed===b.bed))throw Error('Select a vacant bed');
