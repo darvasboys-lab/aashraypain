@@ -210,3 +210,6 @@ Applies the selected Option 1 palette: green #34c759, yellow #ffcc00, orange #ff
 
 ## V0.5.27 — dashboard troubleshooting preview
 Approved Doctor accounts can open the isolated four-role synthetic demonstration from My account settings in a separate browser tab. The existing preview build has no database binding or staff credentials, and only sample records. No live role switching, additional clinical access, account changes or HOD permissions. Build and deploy the static preview independently using `node preview/build.mjs` and `wrangler deploy --config wrangler.preview.toml`.
+
+## V0.5.28 — live dashboard only
+Removes the external synthetic demonstration link and associated styling from live account settings. The existing Doctor clinical overview continues to use actual authenticated API data. The standalone preview build remains isolated for development; no preview controls or sample records are introduced into live staff access. No authorization, database, or clinical workflow changes.
