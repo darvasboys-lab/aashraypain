@@ -141,3 +141,6 @@ Pain scale headings, age preview, fallback controls, timeline and summary chips 
 
 ## V0.5.4 — ward occupancy waterline
 Each ward directory tile fills vertically from the bottom in a translucent slate-blue glass gradient proportional to occupied distinct bed positions / ward capacity. Existing text counts, tap-to-expand and pain-coloured individual beds remain unchanged. The previous rendered percentage is used when available, including discharge decreases; initial display fills from empty. Reduced-motion users see the final value immediately. Active ward uses a light outlined glass state. No database, clinical scoring, authentication or PEWS changes.
+
+## V0.5.5 — approved compact ward occupancy bar
+Replaces the full-tile waterline with a four-pixel rounded slate-blue progress indicator at the bottom of each ward button. Only ward names are visually shown on collapsed tiles; exact occupied/capacity counts remain available to assistive technology, in the selected ward panel, and in the overall directory header. The indicator automatically fills or drains horizontally based on actual occupied bed positions. Shared directory for all four roles; no clinical or database changes.
