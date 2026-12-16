@@ -183,3 +183,6 @@ Adds a dedicated teal-to-indigo AASHRAY icon with a white heart, medical cross a
 
 ## V0.5.18 — compact mobile dashboard
 Approved compact layout: rounds title and ward selector share a non-wrapping grid row, with the date below the title. Removes duplicate hosted role heading (preview role switcher retained). Patient directory combines active and discharged records in two segmented buttons for Doctor/HOD, while OT/Counsellor retain only active patients. Active list follows the selected ward; archive remains all wards as before. History, assessment, discharge and HOD purge actions retained; tab selection survives refresh and resets on session/preview role change. Glass styling and ward layout unchanged. No database changes.
+
+## V0.5.19 — optional Doctor clinical overview
+Approved Doctor accounts can choose Clinical overview in My account settings. The device-local preference is scoped to the signed-in account ID and changes presentation only. It summarizes active patients, latest daily Doctor assessment completion, pending assessments and discharged patients in the selected ward. It does not impersonate HOD, grant additional data, alter approval, change credentials, suppress audit events or expose other disciplines' private records. Existing rounds layout remains default. No backend or database changes.

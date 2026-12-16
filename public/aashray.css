@@ -282,3 +282,6 @@ button.discharge-button:hover{border-color:#a86d76;background:#faf3f4}
 .patient-directory-empty{text-align:center;padding:8px 3px 4px;font-size:13px;margin:6px 0 0}
 .patient-directory-content .archive-list{margin-top:8px}
 @media(max-width:550px){.dashboard-heading{grid-template-columns:minmax(0,1fr) minmax(96px,108px);gap:7px;margin-top:12px;align-items:start}.dashboard-title h2{font-size:16px}.dashboard-title small{font-size:11px}.dashboard-ward-filter select{font-size:12px;padding:8px 6px;min-height:44px}.patient-directory{padding:9px}}
+
+/* V0.5.19 — optional Doctor clinical overview, display preference only */
+.doctor-overview{margin:10px 0;padding:12px}.doctor-overview-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0 12px}.doctor-overview-stats>div{padding:9px 10px;border:1px solid #dce1e8;border-radius:12px;background:rgba(249,250,251,.8)}.doctor-overview-stats small{display:block;font-size:11px}.doctor-overview-stats strong{display:block;font-size:22px;font-weight:700;color:#344357;font-variant-numeric:tabular-nums;margin-top:3px}.doctor-overview p{font-size:11px;margin:7px 0 0}.overview-setting{padding:12px 0;border-top:1px solid var(--line);margin-top:12px}.overview-setting p{font-size:12px}.overview-setting button{width:100%}
