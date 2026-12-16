@@ -216,3 +216,6 @@ Removes the external synthetic demonstration link and associated styling from li
 
 ## V0.5.29 — tinted sex selection
 Registration Male and Female choices use blue and pink raised glass buttons with stronger selected tint, checkmark and tactile press effect. Existing M/F values, required selection, registration API and all stored records remain unchanged.
+
+## V0.5.30 — save and start assessment
+Doctor, Counsellor and OT registration offers Save only or Save & start assessment as the current role. HOD retains registration only. Both buttons are disabled during a single save; after successful registration the shared data is refreshed and the returned admission ID opens the normal assessment verification screen. A saved registration is not repeated if refresh fails. No changes to identity verification, role permissions, server endpoints or database.
