@@ -324,18 +324,19 @@ button.opd-add-slot:not(:disabled):active{transform:translateY(3px);box-shadow:i
  .ward-tile,.ward-tile.active,.bed-master .bed-tile:is(.empty,.occupied,.pain-none,.pain-mild,.pain-raised,.pain-high),button.primary:not(:disabled),button.opd-add-slot:not(:disabled){box-shadow:none;background:ButtonFace;color:ButtonText;border-color:ButtonText}
 }
 
-/* V0.5.23 — full-width, equal legend cells and muted clinical glass palette. */
+/* V0.5.24 — full-width equal legend cells, original clinical colours. */
 .bed-pain-legend{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:100%;gap:4px;margin:10px 0 8px;align-items:stretch}
 .bed-pain-legend span{display:flex;align-items:center;justify-content:center;min-width:0;min-height:29px;padding:4px 0;text-align:center;white-space:nowrap;font-size:clamp(9px,2.65vw,11px);line-height:1.2;font-weight:700;border-radius:8px}
-.bed-tile.occupied.pain-none,.bed-pain-legend .legend-none{background:linear-gradient(155deg,#edf6f0,#dcebe1);border-color:#a9c3b2;color:#345b45}
-.bed-tile.occupied.pain-mild,.bed-pain-legend .legend-mild{background:linear-gradient(155deg,#faf5e9,#eee2c9);border-color:#cbb58c;color:#735625}
-.bed-tile.occupied.pain-raised,.bed-pain-legend .legend-raised{background:linear-gradient(155deg,#faf0eb,#eed8cc);border-color:#cda696;color:#814b39}
-.bed-tile.occupied.pain-high,.bed-pain-legend .legend-high{background:linear-gradient(155deg,#f1dfe5,#e4c1cc);border-color:#b57b8b;color:#782d42}
-.bed-tile.occupied.pain-pending,.bed-pain-legend .legend-pending{background:linear-gradient(155deg,#f0f2f5,#e2e6ec);border-color:#bcc5d0;color:#4b5565}
-.bed-pain-legend .legend-empty{background:linear-gradient(155deg,#fff,#f5f7fa);border:1px dashed #bfc8d3;color:#626b78}
-.bed-master .bed-tile.pain-none{--tactile-edge:#a1bca9}
-.bed-master .bed-tile.pain-mild{--tactile-edge:#c3ae86}
-.bed-master .bed-tile.pain-raised{--tactile-edge:#c49a89}
-.bed-master .bed-tile.pain-high{--tactile-edge:#ad7485;--tactile-highlight:#ffffff90}
-.bed-master .bed-tile.pain-pending{--tactile-edge:#b3bdca}
-@media(forced-colors:active){.bed-tile.occupied:is(.pain-none,.pain-mild,.pain-raised,.pain-high,.pain-pending),.bed-pain-legend span{background:Canvas;color:CanvasText;border-color:CanvasText}}
+
+/* V0.5.24 — raised Back and Dashboard navigation buttons */
+button.back-button{
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:104px;padding:10px 16px;margin:8px 0 12px;
+ border:1px solid #c5ced9;border-radius:13px;color:#344357;font-weight:650;
+ background:linear-gradient(155deg,#fff 8%,#f7f9fc 45%,#e7ecf3);
+ box-shadow:inset 0 2px 1px #fff,inset 0 -2px 3px #c8d2de55,0 6px 0 #bcc7d4,0 9px 12px #34435720;
+ transition:transform .12s ease,box-shadow .12s ease;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+}
+button.back-button:not(:disabled):active{transform:translateY(5px) scale(.985);box-shadow:inset 0 2px 6px #34435723,0 1px 0 #bcc7d4,0 2px 3px #34435712}
+button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){button.back-button{transition:none}button.back-button:not(:disabled):active{transform:none}}
+@media(forced-colors:active){button.back-button{background:ButtonFace;color:ButtonText;border-color:ButtonText;box-shadow:none}}

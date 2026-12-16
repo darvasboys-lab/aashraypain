@@ -198,3 +198,6 @@ Ward and bed tiles now have a six-pixel raised edge, enhanced top reflection and
 
 ## V0.5.23 — muted clinical glass legend
 The six bed severity legend labels (0, 1–3, 4–6, 7+, Pending, Vacant) now fill a single full-width equal-column grid. Occupied bed tiles and legend use coordinated muted sage, sand, peach, rose and slate with dark readable text, keeping numeric severity labels and tactile edges. No severity thresholds, clinical logic, permissions or data changed.
+
+## V0.5.24 — original clinical colours and tactile navigation
+Restores the exact pre-V0.5.23 clinical bed and legend palette and colour-specific depth edges. Retains six equal full-width horizontal legend cells. All four Back/Dashboard buttons use the existing raised glass treatment with six-pixel depth and five-pixel press travel. No navigation handlers, clinical logic, data or access changes. Frozen design archive untouched.
