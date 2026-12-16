@@ -221,3 +221,15 @@ button.discharge-button:hover{border-color:#a86d76;background:#faf3f4}
 
 /* V0.5.3 — two-line instrument names */
 .scale-label{display:inline-flex;flex-direction:column;align-items:inherit;gap:3px;max-width:100%;min-width:0;white-space:normal;vertical-align:middle;line-height:1.25}.scale-abbr{font-weight:700;letter-spacing:-.015em}.scale-label .scale-full{display:block;font-size:11px;font-weight:450;line-height:1.35;letter-spacing:0;color:inherit;opacity:.82;white-space:normal;overflow-wrap:anywhere}.scale-header #active-scale{min-width:0;flex:1}.scale-header #active-scale .scale-abbr{font-size:19px}.scale-header #active-scale .scale-full,.specialist-scale-title .scale-full,.guide-instrument .scale-full{color:var(--muted);opacity:1}.scale-fallback .scale-choice{flex:1 1 105px;min-width:0;min-height:66px;padding:8px;align-items:center;justify-content:center}.scale-choice .scale-label{align-items:center;text-align:center}.scale-choice .scale-full{font-size:10px}.specialist-scale-title{margin:10px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#f5f7fa}.specialist-scale-title .scale-abbr{font-size:15px}.guide-instrument .scale-abbr{font-size:15px}.timeline .pill,.summary-pain-chip{white-space:normal;max-width:100%;text-align:center}.timeline .scale-full,.summary-pain-chip .scale-full{font-size:10px}.thread-score .scale-label .scale-full{font-size:11px}.auto-scale .scale-label{display:flex;margin-top:4px}.auto-scale .scale-abbr{font-size:15px}
+
+/* V0.5.4 — quiet ward occupancy waterline, independent of pain severity */
+.ward-tile{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(155deg,#fff 0%,#f1f4f8 100%);min-height:72px;color:var(--ink)}
+.ward-tile-liquid{position:absolute;z-index:-1;inset:auto 0 0;height:var(--occupancy,0%);background:linear-gradient(180deg,rgba(178,200,219,.46),rgba(176,197,216,.31));border-radius:0 0 14px 14px;pointer-events:none;animation:ward-waterline .8s cubic-bezier(.22,.65,.25,1) both}
+.ward-tile-liquid:before{content:"";position:absolute;top:0;left:0;right:0;height:1px;background:rgba(116,147,175,.24)}
+.ward-tile[data-occupancy="0"] .ward-tile-liquid:before,.ward-tile[data-occupancy="100"] .ward-tile-liquid:before{display:none}
+.ward-tile.active{background:linear-gradient(155deg,#f9fbfd,#e8eef4);color:var(--ink);border-color:#8599af;box-shadow:0 2px 0 #aab7c5,0 4px 8px #34435716,inset 0 0 0 1px #8599af35}
+.ward-tile.active .ward-tile-count{color:#526174}.ward-tile.active .ward-tile-liquid{background:linear-gradient(180deg,rgba(150,177,201,.50),rgba(162,185,207,.38))}
+.ward-tile-title,.ward-tile-count{position:relative;z-index:1}.ward-tile:focus-visible{outline:2px solid #5c7793;outline-offset:2px}
+@keyframes ward-waterline{from{height:var(--occupancy-from,0%)}to{height:var(--occupancy,0%)}}
+@media(prefers-reduced-motion:reduce){.ward-tile-liquid{animation:none}}
+@media(max-width:550px){.ward-tile{min-height:72px}}

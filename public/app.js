@@ -112,6 +112,7 @@ function selectBedWard(index){
  el.outerHTML=renderBedMap();
  document.querySelector('#bed-ward-button-'+index)?.focus({preventScroll:true});
 }
+function wardOccupancyPercent(n,total){return Number.isFinite(n)&&Number.isFinite(total)&&total>0?Math.min(100,Math.max(0,Math.round(n/total*10000)/100)):0}
 function renderBedMap(){
  const total=beds.length;
  const occupied=beds.filter(b=>patients.some(p=>p.ward===b.ward&&p.bed===b.bed)).length;
@@ -119,7 +120,11 @@ function renderBedMap(){
  const options=wards.map((w,i)=>{
   const n=beds.filter(b=>b.ward===w.name&&patients.some(p=>p.ward===b.ward&&p.bed===b.bed)).length;
   const active=w.name===bedDirectoryWard;
-  return `<button type="button" id="bed-ward-button-${i}" class="ward-tile${active?' active':''}" aria-expanded="${active}" aria-controls="bed-ward-panel" onclick="selectBedWard(${i})"><span class="ward-tile-title">${esc(w.display_name)}</span><span class="ward-tile-count">${n}/${w.bed_count} occupied</span></button>`;
+  const pct=wardOccupancyPercent(n,Number(w.bed_count));
+  const old=document.querySelector('#bed-ward-button-'+i);
+  const prior=old?.dataset.ward===w.name?Number(old.dataset.occupancy):0;
+  const from=Number.isFinite(prior)?Math.max(0,Math.min(100,prior)):0;
+  return `<button type="button" id="bed-ward-button-${i}" class="ward-tile${active?' active':''}" data-ward="${esc(w.name)}" data-occupancy="${pct}" style="--occupancy:${pct}%;--occupancy-from:${from}%" aria-expanded="${active}" aria-controls="bed-ward-panel" onclick="selectBedWard(${i})"><span class="ward-tile-liquid" aria-hidden="true"></span><span class="ward-tile-title">${esc(w.display_name)}</span><span class="ward-tile-count">${n}/${w.bed_count} occupied</span></button>`;
  }).join('');
  let panel='';
  if(selected){

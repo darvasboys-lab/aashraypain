@@ -10,3 +10,8 @@ test('all ward labels visible; only chosen ward beds shown; vacant bed identifie
  runInNewContext('selectBedWard(1)',ctx);html=render();assert.match(html,/<strong>B9<\/strong>/);assert.doesNotMatch(html,/Sample A1|<strong>A2<\/strong>/);
  runInNewContext('selectBedWard(1)',ctx);assert.doesNotMatch(render(),/openRegistration\(/);
 });
+
+test('ward liquid fill represents distinct occupied beds, and animates from the previous occupancy',()=>{
+ const ctx={wards:[{name:'PHO',display_name:'PHO Ward',bed_count:4},{name:'BMT',display_name:'BMT Ward',bed_count:1}],beds:[{ward:'PHO',bed:'A1'},{ward:'PHO',bed:'A2'},{ward:'PHO',bed:'A3'},{ward:'PHO',bed:'A4'},{ward:'BMT',bed:'B1'}],patients:[{ward:'PHO',bed:'A1'},{ward:'PHO',bed:'A1'},{ward:'PHO',bed:'A2'}],bedDirectoryWard:null,esc:s=>String(s),document:{querySelector:id=>id==='#bed-ward-button-0'?{dataset:{ward:'PHO',occupancy:'25'}}:null}};
+ runInNewContext(block,ctx);const render=()=>runInNewContext('renderBedMap()',ctx);let html=render();assert.match(html,/data-occupancy="50" style="--occupancy:50%;--occupancy-from:25%"/);assert.match(html,/data-occupancy="0" style="--occupancy:0%;--occupancy-from:0%"/);assert.match(html,/2\/4 occupied/);ctx.patients=ctx.beds.slice();html=render();assert.match(html,/data-occupancy="100"/);ctx.patients=[];html=render();assert.match(html,/data-occupancy="0" style="--occupancy:0%;--occupancy-from:25%"/);assert.equal(runInNewContext('wardOccupancyPercent(5,0)',ctx),0);assert.equal(runInNewContext('wardOccupancyPercent(5,4)',ctx),100);
+});

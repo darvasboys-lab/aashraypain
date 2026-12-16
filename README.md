@@ -138,3 +138,6 @@ A circled information button in the shared header opens an offline-content guide
 
 ## V0.5.3 — full instrument names
 Pain scale headings, age preview, fallback controls, timeline and summary chips now display the abbreviation followed by the full name in parentheses on a smaller second line. Specialist assessment selections show the same expanded label beneath the native dropdown; Read me headings follow the same design. Native dropdown options and narrative/copyable clinical text remain readable plain text. No scoring or storage changes.
+
+## V0.5.4 — ward occupancy waterline
+Each ward directory tile fills vertically from the bottom in a translucent slate-blue glass gradient proportional to occupied distinct bed positions / ward capacity. Existing text counts, tap-to-expand and pain-coloured individual beds remain unchanged. The previous rendered percentage is used when available, including discharge decreases; initial display fills from empty. Reduced-motion users see the final value immediately. Active ward uses a light outlined glass state. No database, clinical scoring, authentication or PEWS changes.
