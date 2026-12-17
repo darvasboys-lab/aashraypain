@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-const {buildSmartAnalysis,analysisPct,analysisPctLabel}=new Function(source.slice(source.indexOf('/* HOD Smart Analysis'),source.indexOf('let analysisTab='))+';return {buildSmartAnalysis,analysisPct,analysisPctLabel};')();
+const {buildSmartAnalysis,analysisPct,analysisPctLabel,analysisSelectedDay}=new Function(source.slice(source.indexOf('/* HOD Smart Analysis'),source.indexOf('let analysisTab='))+';return {buildSmartAnalysis,analysisPct,analysisPctLabel,analysisSelectedDay};')();
 const day='2026-12-17',prev='2026-12-16';
 const patient=(id,ward='PHO Ward',extra={})=>({id,name:id,ward,bed:id,admittedAt:'2026-12-14T12:00:00Z',...extra});
 const visit=(id,role,date,time,extra={})=>({id,role,day:date,end:date+'T'+time+':00Z',state:'Completed',staff:'Sample staff',accountId:role==='Doctor'?'d':'c',...extra});
@@ -28,7 +28,7 @@ test('no inferred distress score and latest invalid or non-completed assessment 
  const x=buildSmartAnalysis(p,r,[],day).children[0];
  assert.equal(x.pain.tone,'pending');
  assert.equal(x.child.outcome,'unknown');
- assert.equal(x.child.label,'Not documented today');
+ assert.equal(x.child.label,'Not documented on this date');
 });
 test('separate staff with the same name and exclude non-completed visits from seen count',()=>{
  const p=[patient('A')],r=[visit('A','OT',day,'01:00',{accountId:'a',staff:'Same'}),visit('A','OT',day,'02:00',{accountId:'b',staff:'Same',state:'Unable to assess'})];
@@ -52,4 +52,18 @@ test('coverage denominators are discipline-specific, deduplicated, and ward-filt
  assert.equal(analysisPctLabel(3,3),'100%');
  const empty=buildSmartAnalysis([],[],[],day);
  assert.equal(analysisPct(empty.workDone,empty.workEligible),null);
+});
+
+test('yesterday uses the historical cohort and ignores later assessments and current-only roster',()=>{
+ const p=[patient('A'),patient('B','OPD',{admittedAt:day+'T02:00:00Z'}),patient('C','PHO Ward',{dischargedAt:prev+'T05:00:00Z'}),patient('D','PHO Ward',{dischargedAt:day+'T05:00:00Z'})];
+ const r=[visit('A','Doctor',prev,'03:00',{scale:'NRS',score:7}),visit('A','Doctor',day,'03:00',{scale:'NRS',score:0}),visit('B','Doctor',day,'04:00',{scale:'NRS',score:1}),visit('C','OT',prev,'04:00'),visit('D','Counsellor',prev,'04:00',{notes:'Child: psychological distress: Some distress'}),visit('D','Counsellor',day,'04:00',{notes:'Child: psychological distress: Marked distress'})];
+ const d=buildSmartAnalysis(p,r,[{id:'new',name:'New staff',role:'Doctor',status:'approved'}],analysisSelectedDay(day,'yesterday'),'All wards',false);
+ assert.equal(d.day,prev);assert.equal(d.total,3);assert.equal(d.seen,3);
+ assert.equal(d.children.find(c=>c.patient.id==='A').pain.current,7);
+ assert.equal(d.children.find(c=>c.patient.id==='D').child.label,'Some distress');
+ assert.ok(!d.children.some(c=>c.patient.id==='B'));
+ assert.ok(!d.people.some(g=>g.name==='New staff'));
+ assert.equal(analysisSelectedDay('2027-01-01','yesterday'),'2026-12-31');
+ assert.equal(analysisSelectedDay('2028-03-01','yesterday'),'2028-02-29');
+ assert.equal(analysisSelectedDay(day,'today'),day);
 });
