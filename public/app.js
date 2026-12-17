@@ -88,15 +88,16 @@ function recordedPain(x){
  if(!['NIPS','FLACC','FPS-R','NRS'].includes(x.scale)||!Number.isInteger(n)||n<0||n>max||(x.scale==='FPS-R'&&n%2!==0))return null;
  return {tone:n===0?'none':n<=3?'mild':n<=6?'raised':'high',label:n+'/'+max};
 }
-let hodReviewData=null,hodReviewBusy=false,hodReviewError='';
+let hodReviewData=null,hodReviewBusy=false,hodReviewError='',hodAckBusy=false;
+const pendingReviewPatterns=data=>(data?.alerts||[]).filter(g=>!g.acknowledgedAt);
 function reviewPanel(){
  if(signedAccount?.role!=='HOD')return '';
- const a=hodReviewData?.alerts||[];
- return `<details class="card review-card ${a.length?'review-attention':''}" open><summary>${a.length?'⚠ Timing review · '+a.length+' staff pattern(s)':'Assessment timing review · '+(hodReviewData?'No patterns flagged':'Checking…')}</summary><p class="quiet">${esc(summaryDay(hodReviewData?.day||demoDay))} · ${hodReviewData?.count||3} or more completed visits under ${hodReviewData?.seconds||30} seconds, per staff account (legacy names for older records). Review only; not proof of fabrication.</p>${hodReviewError?`<p class="error">${esc(hodReviewError)}</p>`:''}${a.map(g=>`<div class="review-group"><strong>${esc(g.staff.replace(/ \\(self-reported demo [^)]+\\)$/,''))}</strong><small>${esc(g.role)} · ${g.short.length}/${g.total} short visits · ${g.patients} patient(s)</small><div class="review-visits">${g.short.map(x=>`<div><span>${esc(wardName(x.ward))} · ${esc(x.bed)} · ${esc(x.name)}</span><strong>${x.seconds} s</strong><small>${datefmt(x.end)} IST</small></div>`).join('')}</div></div>`).join('')}</details>`;
+ const a=hodReviewData?.alerts||[],pending=pendingReviewPatterns(hodReviewData),canAck=pending.length>0&&pending.every(g=>g.patternKey)&&!hodReviewError;
+ return `<details class="card review-card ${pending.length?'review-attention':''}" open><summary>${pending.length?'⚠ Timing review · '+pending.length+' unacknowledged pattern(s)':a.length?'Timing review · Acknowledged':'Assessment timing review · '+(hodReviewData?'No patterns flagged':'Checking…')}</summary><p class="quiet">${esc(summaryDay(hodReviewData?.day||demoDay))} · ${hodReviewData?.count||3} or more completed visits under ${hodReviewData?.seconds||30} seconds, per staff account (legacy names for older records). Review only; not proof of fabrication.</p>${hodReviewError?`<p class="error">${esc(hodReviewError)}</p>`:''}${a.map(g=>`<div class="review-group"><strong>${esc(g.staff.replace(/ \\(self-reported demo [^)]+\\)$/,''))}</strong><small>${esc(g.role)} · ${g.short.length}/${g.total} short visits · ${g.patients} patient(s)</small>${g.acknowledgedAt?`<small class="review-acknowledged">✓ Acknowledged · ${esc(datefmt(g.acknowledgedAt))} IST</small>`:''}<div class="review-visits">${g.short.map(x=>`<div><span>${esc(wardName(x.ward))} · ${esc(x.bed)} · ${esc(x.name)}</span><strong>${x.seconds} s</strong><small>${datefmt(x.end)} IST</small></div>`).join('')}</div></div>`).join('')}${canAck?`<div class="review-ack-actions"><button type="button" class="review-okay" onclick="acknowledgeReview()" ${hodAckBusy?'disabled':''}>${hodAckBusy?'Saving…':'Okay'}</button></div>`:''}</details>`;
 }
 function reviewBadge(account,data,error=''){
- const visible=account?.role==='HOD',count=visible?(data?.alerts?.length||0):0;
- return {visible,count,label:!visible?'Assessment timing notifications':error?'Assessment timing notifications unavailable':count?'Assessment timing notifications: '+count+' flagged staff pattern(s)':data?'Assessment timing notifications: no patterns flagged':'Assessment timing notifications: checking'};
+ const visible=account?.role==='HOD',count=visible?pendingReviewPatterns(data).length:0;
+ return {visible,count,label:!visible?'Assessment timing notifications':error?'Assessment timing notifications unavailable':count?'Assessment timing notifications: '+count+' unacknowledged staff pattern(s)':data?.alerts?.length?'Assessment timing notifications: acknowledged':data?'Assessment timing notifications: no patterns flagged':'Assessment timing notifications: checking'};
 }
 function paintReview(){
  const bell=document.querySelector('#review-bell'),badge=document.querySelector('#review-count'),el=document.querySelector('#hod-review'),d=document.querySelector('#review-dialog');
@@ -107,11 +108,27 @@ function paintReview(){
  if(d.open)el.innerHTML=reviewPanel();
 }
 function openReview(){if(signedAccount?.role!=='HOD')return;const d=document.querySelector('#review-dialog');if(!d.open)d.showModal();paintReview();fetchReview(true)}
+async function acknowledgeReview(){
+ if(signedAccount?.role!=='HOD'||hodAckBusy||!hodReviewData)return;
+ const snapshot=hodReviewData,keys=pendingReviewPatterns(snapshot).map(g=>g.patternKey);
+ if(!keys.length||keys.some(k=>!k))return;
+ const actor=signedAccount.id;hodAckBusy=true;paintReview();
+ try{
+  const data=await api('hod-review/ack',{day:snapshot.day,keys});
+  if(signedAccount?.id!==actor)return;
+  hodReviewData=data;hodReviewError='';
+ }catch(e){
+  if(signedAccount?.id===actor){hodReviewError=e.message;}
+ }finally{
+  hodAckBusy=false;
+  if(signedAccount?.id===actor){paintReview();fetchReview(true)}
+ }
+}
 async function fetchReview(force=false){
- if(signedAccount?.role!=='HOD'||hodReviewBusy||(!force&&(document.hidden||document.querySelector('#settings-dialog').open)))return;
+ if(signedAccount?.role!=='HOD'||hodReviewBusy||hodAckBusy||(!force&&(document.hidden||document.querySelector('#settings-dialog').open)))return;
  const id=signedAccount.id;hodReviewBusy=true;
- try{const data=await api('hod-review',{});if(signedAccount?.id!==id)return;const changed=JSON.stringify(data)!==JSON.stringify(hodReviewData)||hodReviewError;hodReviewData=data;hodReviewError='';if(changed||force)paintReview()}
- catch(e){if(signedAccount?.id!==id)return;hodReviewData=null;hodReviewError=e.message;paintReview()}
+ try{const data=await api('hod-review',{});if(signedAccount?.id!==id||hodAckBusy)return;const changed=JSON.stringify(data)!==JSON.stringify(hodReviewData)||hodReviewError;hodReviewData=data;hodReviewError='';if(changed||force)paintReview()}
+ catch(e){if(signedAccount?.id!==id||hodAckBusy)return;hodReviewData=null;hodReviewError=e.message;paintReview()}
  finally{hodReviewBusy=false}
 }
 function bedPain(id){
