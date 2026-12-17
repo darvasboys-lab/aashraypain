@@ -93,13 +93,14 @@ export async function dailySheets(event,env,request=fetch){
  return writeReport(env.AASHRAY_SHEETS_ID,token,day,rows,request);
 }
 
-export async function loadReport(env,day){
+export async function loadReport(env,day,cutoff=null){
  rowForDay(day);
  const start=new Date(Date.parse(day+'T00:00:00Z')-19800000).toISOString(),end=new Date(Date.parse(start)+DAY).toISOString();
+ const upper=cutoff||end;const cmp=cutoff?'<=':'<';
  // Use only fields needed for aggregate reporting. D1 batch gives a consistent read.
  const [p,v]=await env.DB.batch([
-  env.DB.prepare("SELECT id,ward,admitted_at AS admittedAt,discharged_at AS dischargedAt FROM admissions WHERE julianday(admitted_at)<julianday(?) AND (discharged_at IS NULL OR julianday(discharged_at)>=julianday(?))").bind(end,start),
-  env.DB.prepare("SELECT v.admission_id AS id,v.day,v.role,v.score,v.scale,v.notes,v.ended_at AS end,v.state,v.staff_id AS staff,v.staff_account_id AS accountId,v.id AS visitId FROM visits v JOIN admissions a ON a.id=v.admission_id WHERE v.ended_at IS NOT NULL AND v.day<=? AND julianday(a.admitted_at)<julianday(?) AND (a.discharged_at IS NULL OR julianday(a.discharged_at)>=julianday(?)) ORDER BY v.ended_at,v.id").bind(day,end,start)
+  env.DB.prepare("SELECT id,ward,admitted_at AS admittedAt,discharged_at AS dischargedAt FROM admissions WHERE julianday(admitted_at)"+cmp+"julianday(?) AND (discharged_at IS NULL OR julianday(discharged_at)>=julianday(?))").bind(upper,start),
+  env.DB.prepare("SELECT v.admission_id AS id,v.day,v.role,v.score,v.scale,v.notes,v.ended_at AS end,v.state,v.staff_id AS staff,v.staff_account_id AS accountId,v.id AS visitId FROM visits v JOIN admissions a ON a.id=v.admission_id WHERE v.ended_at IS NOT NULL AND v.day<=? AND julianday(v.ended_at)"+cmp+"julianday(?) AND julianday(a.admitted_at)"+cmp+"julianday(?) AND (a.discharged_at IS NULL OR julianday(a.discharged_at)>=julianday(?)) ORDER BY v.ended_at,v.id").bind(day,upper,upper,start)
  ]);
  return reportRows(p.results,v.results,day,new Date().toISOString());
 }
