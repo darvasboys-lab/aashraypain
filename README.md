@@ -278,3 +278,6 @@ Date selector uses the server's IST day and recalculates all tabs from retained 
 
 ## V0.5.53 — Developer ordering and pain improvement
 The existing designated developer account is labelled Dr. Aman Singh (Developer) and displayed last in staff accounts, Smart Analysis and recipient lists. Developer-only presence does not indicate clinical Doctor availability. When no clinical work is recorded, the Smart Analysis row displays an app-development reference instead of zero performance metrics. Clinical records and permissions are unchanged. Child progress includes Pain improved / relieved for comparable same-scale reductions, with a zero score labelled relieved. Both dates supported. No migration.
+
+## V0.5.54 — Developer ordering correction
+Staff Work now recognizes the designated developer by the existing account login or exact normalized Doctor display name (including full-name variant and legacy visit display strings). The final rendering explicitly places developer rows after all clinical staff. Previously loaded identity information is retained for historical attribution if the staff refresh fails; stale roster data is not used to infer zero clinical activity. No changes to clinical records or permissions; no migration.

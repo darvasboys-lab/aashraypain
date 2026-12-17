@@ -69,7 +69,7 @@ test('yesterday uses the historical cohort and ignores later assessments and cur
 });
 
 test('designated developer stays last regardless of clinical role or name and is shown on both dates',()=>{
- const staff=[{id:'dev',username:'amansi',name:'AMAN',role:'Doctor',status:'approved'},{id:'doc',username:'other',name:'Dr. Aman Singh',role:'Doctor',status:'approved'},{id:'ot',name:'OT',role:'OT',status:'approved'}];
+ const staff=[{id:'dev',username:'amansi',name:'AMAN',role:'Doctor',status:'approved'},{id:'doc',username:'other',name:'Dr. Aman Singh Rathore',role:'Doctor',status:'approved'},{id:'ot',name:'OT',role:'OT',status:'approved'}];
  const d=buildSmartAnalysis([patient('A')],[],staff,day);
  assert.equal(d.people.at(-1).name,'Dr. Aman Singh');assert.equal(d.people.at(-1).developer,true);
  assert.equal(d.people.filter(g=>g.developer).length,1);
@@ -84,4 +84,28 @@ test('pain improved filter includes partial relief and resolution, never unchang
  const r=[visit('A','Doctor',prev,'04:00',{scale:'NRS',score:8}),visit('A','Doctor',day,'04:00',{scale:'NRS',score:2}),visit('B','Doctor',prev,'04:00',{scale:'NRS',score:3}),visit('B','Doctor',day,'04:00',{scale:'NRS',score:0}),visit('C','Doctor',prev,'04:00',{scale:'NRS',score:0}),visit('C','Doctor',day,'04:00',{scale:'NRS',score:0}),visit('D','Doctor',prev,'04:00',{scale:'FLACC',score:8}),visit('D','Doctor',day,'04:00',{scale:'NRS',score:2}),visit('E','Doctor',day,'04:00',{scale:'NRS',score:0}),visit('F','Doctor',prev,'04:00',{scale:'NRS',score:2}),visit('F','Doctor',day,'04:00',{scale:'NRS',score:6})];
  const d=buildSmartAnalysis(p,r,[],day);
  assert.deepEqual(selectAnalysisChildren(d.children,'improved').map(c=>c.patient.id),['A','B']);
+});
+
+test('developer display name aliases and legacy visit names are recognized without the original username',()=>{
+ const staff=[{id:'dev',username:'another-login',name:'Dr. AMAN SINGH SIKARWAR',role:'Doctor',status:'approved'},{id:'ot',name:'Therapist',role:'OT',status:'approved'}];
+ const d=buildSmartAnalysis([patient('A')],[],staff,day);
+ assert.equal(d.people.at(-1).name,'Dr. Aman Singh');
+ assert.equal(d.people.at(-1).developer,true);
+ assert.equal(isDeveloperAccount({name:'Dr. Aman Singh (Developer)',role:'Doctor'}),true);
+ assert.equal(isDeveloperAccount({name:'Dr. Aman Singh Rathore',role:'Doctor'}),false);
+ assert.equal(isDeveloperAccount({name:'Aman Singh',role:'OT'}),false);
+ const legacy=buildSmartAnalysis([patient('A')],[visit('A','Doctor',day,'01:00',{accountId:null,staff:'DR. AMAN SINGH · Doctor',scale:'NRS',score:4}),visit('A','OT',day,'02:00',{staff:'Therapist'})],[],day);
+ assert.equal(legacy.people.at(-1).developer,true);
+ assert.equal(legacy.people.at(-1).name,'Dr. Aman Singh');
+ assert.equal(legacy.completed,2);
+});
+test('staff work renders the developer at the end even if incoming rows are out of order',()=>{
+ const render=new Function('esc','staffLoaded','staffError',source.slice(source.indexOf('/* HOD Smart Analysis'),source.indexOf('function render(){nav()'))+';return {analysisStaff,buildSmartAnalysis};')(String,true,'');
+ const d=render.buildSmartAnalysis([],[],[{id:'dev',username:'different',name:'DR. AMAN SINGH',role:'Doctor',status:'approved'},{id:'ot',name:'Therapist',role:'OT',status:'approved'}],day);
+ d.people.reverse();
+ const html=render.analysisStaff(d);
+ assert.ok(html.indexOf('Therapist')>=0);
+ assert.ok(html.indexOf('Dr. Aman Singh')>html.indexOf('Therapist'));
+ assert.ok(html.includes('(Developer)'));
+ assert.ok(html.includes('App development only'));
 });
