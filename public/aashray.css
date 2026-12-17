@@ -497,3 +497,8 @@ button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 .message-contact-detail small{font-size:11px;font-weight:500}
 .message-contact-detail .staff-presence.online{display:inline-block;vertical-align:middle;margin-left:3px}
 @media(forced-colors:active){#inbox-compose .message-contact:has(input:checked){border:2px solid Highlight}}
+
+/* V0.5.48 — timing review acknowledgement */
+.review-ack-actions{display:flex;justify-content:flex-end;margin-top:10px;padding-top:8px;border-top:1px solid #e0e5eb}
+#review-dialog .review-okay{min-height:40px;min-width:92px;padding:8px 18px;font-size:13px;font-weight:700;border-radius:12px;color:#344357;background:linear-gradient(155deg,#fff,#e4ebf4);border:1px solid #aebdce;box-shadow:0 2px 0 #aebdce}
+.review-acknowledged{color:#167044;font-weight:650}

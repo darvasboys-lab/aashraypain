@@ -1,6 +1,6 @@
 import {specialist} from '../public/specialist.mjs';
 import {painScore,roles,states,istDay,allowedScales} from './scoring.mjs';
-import {shortVisitReview,REVIEW_SECONDS,REVIEW_COUNT} from './review.mjs';
+import {identifyReviewPatterns,REVIEW_SECONDS,REVIEW_COUNT} from './review.mjs';
 import {getAccount,authRoute,wardAllowed} from './auth.mjs';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const json=(obj,status=200)=>Response.json(obj,{status,headers});
@@ -48,11 +48,21 @@ export default {async fetch(req,env){
  if(req.method!=='POST')return json({error:'Not found'},404);
  const raw=await req.text();if(raw.length>16000)return json({error:'Request too large'},413);const b=JSON.parse(raw);
  if(account){b.role=account.role;b.staffName=account.name;b.designation=account.designation;}
- if(url.pathname==='/api/hod-review'){
+ if(['/api/hod-review','/api/hod-review/ack'].includes(url.pathname)){
   if(!account||account.role!=='HOD')return json({error:'HOD only'},403);
   const day=istDay(Date.now());
-  const rows=await env.DB.prepare("SELECT v.admission_id AS id,v.role,v.staff_id AS staff,v.staff_account_id AS accountId,v.started_at AS start,v.ended_at AS end,v.state,a.ward,a.bed,p.name FROM visits v JOIN admissions a ON a.id=v.admission_id JOIN patients p ON p.id=a.patient_id WHERE v.day=? AND v.state='Completed' AND v.role IN ('OT','Counsellor') ORDER BY v.ended_at,v.id").bind(day).all();
-  return json({day,seconds:REVIEW_SECONDS,count:REVIEW_COUNT,alerts:shortVisitReview(rows.results)});
+  const rows=await env.DB.prepare("SELECT v.id AS visitId,v.admission_id AS id,v.role,v.staff_id AS staff,v.staff_account_id AS accountId,v.started_at AS start,v.ended_at AS end,v.state,a.ward,a.bed,p.name FROM visits v JOIN admissions a ON a.id=v.admission_id JOIN patients p ON p.id=a.patient_id WHERE v.day=? AND v.state='Completed' AND v.role IN ('OT','Counsellor') ORDER BY v.ended_at,v.id").bind(day).all();
+  const alerts=await identifyReviewPatterns(day,rows.results);
+  if(url.pathname.endsWith('/ack')){
+   if(b.day!==day||!Array.isArray(b.keys)||!b.keys.length||b.keys.length>200||b.keys.some(k=>typeof k!=='string'||!/^[a-f0-9]{64}$/.test(k)))return json({error:'Review changed. Refresh and acknowledge again.'},409);
+   const keys=[...new Set(b.keys)],current=new Set(alerts.map(g=>g.patternKey));
+   if(keys.some(k=>!current.has(k)))return json({error:'New timing activity detected. Review the updated alerts.'},409);
+   const now=new Date().toISOString();
+   await env.DB.batch(keys.map(k=>env.DB.prepare("INSERT INTO timing_review_ack(hod_id,day,pattern_key,acknowledged_at) VALUES(?,?,?,?) ON CONFLICT(hod_id,day,pattern_key) DO NOTHING").bind(account.id,day,k,now)));
+  }
+  const reviewed=await env.DB.prepare("SELECT pattern_key,acknowledged_at FROM timing_review_ack WHERE hod_id=? AND day=?").bind(account.id,day).all();
+  const ack=new Map(reviewed.results.map(r=>[r.pattern_key,r.acknowledged_at]));
+  return json({day,seconds:REVIEW_SECONDS,count:REVIEW_COUNT,alerts:alerts.map(g=>({...g,acknowledgedAt:ack.get(g.patternKey)||null}))});
  }
  if(url.pathname==='/api/discharge'){
   if(!account||!['Doctor','HOD'].includes(account.role))return json({error:'Doctor or HOD only'},403);

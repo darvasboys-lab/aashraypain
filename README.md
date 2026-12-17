@@ -260,3 +260,6 @@ The unread badge floats above the upper-right corner of the 44px Inbox button. T
 
 ## V0.5.47 — Fourth Floor expansion
 Migration 0015 adds numbered beds 16–25 to Fourth Floor and updates its capacity to 25. Total inpatient beds become 81 (plus separate OPD slots). Existing patients, admissions, visits, staff accounts and other wards are untouched. Apply the migration to the existing AASHRAY staff database before deployment. Never rerun first-install provisioning or change PEWS.
+
+## V0.5.48 — HOD timing acknowledgement
+Apply migration 0016. Okay acknowledges the currently displayed timing patterns for the signed-in HOD, clears their red badge, and retains reviewed details for the current day. New short visits generate new pattern keys and can trigger the badge again. Clinical visits and detection thresholds are unchanged.

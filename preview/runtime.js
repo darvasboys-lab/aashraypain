@@ -27,6 +27,7 @@ seed(patients[0],'OT',0,null,null,'Sample: moves with some help.','Mobility and 
 seed(patients[0],'Counsellor',0,null,null,'Sample: reduced participation.','Individual counselling.');
 seed(patients[1],'Doctor',0,4,'FLACC','Sample observed pain.','Reassess.');
 const patientInfo=v=>{const p=patients.find(p=>p.id===v.id);return {name:p?.name||'Sample patient',ward:p?.ward,bed:p?.bed}};
+const previewReviewAcks=new Map();
 async function api(path,b,r){
  if(!allRoles.includes(r))throw Error('Invalid demonstration role');
  if(path==='data'){
@@ -59,7 +60,15 @@ async function api(path,b,r){
   const formal=b.specialist?.length?(done&&r!=='Doctor'?specialist.evaluate(b.specialist,r,p.months):(()=>{throw Error('Invalid formal assessment role or state')})()):[];Object.assign(v,{end,day:istDay(end),state:b.state,scale:scored?b.scale:null,score,notes:[b.notes,specialist.describe(formal)].filter(Boolean).join('\n'),plan:b.plan,items:formal.length?JSON.stringify({specialist:formal}):null});return {ok:true};
  }
  if(r!=='HOD')throw Error('HOD only');
- if(path==='hod-review')return {day:today(),seconds:REVIEW_SECONDS,count:REVIEW_COUNT,alerts:shortVisitReview(visits.filter(v=>v.day===today()).map(v=>({...v,...patientInfo(v)})))};
+ if(path==='hod-review'||path==='hod-review/ack'){
+  if(r!=='HOD')throw Error('HOD only');
+  const day=today(),alerts=await identifyReviewPatterns(day,visits.filter(v=>v.day===day).map(v=>({...v,...patientInfo(v)})));
+  if(path.endsWith('/ack')){
+   if(b.day!==day||!Array.isArray(b.keys)||b.keys.some(k=>!alerts.some(g=>g.patternKey===k)))throw Error('Review changed. Refresh and acknowledge again.');
+   for(const k of b.keys)previewReviewAcks.set(k,new Date().toISOString());
+  }
+  return {day,seconds:REVIEW_SECONDS,count:REVIEW_COUNT,alerts:alerts.map(g=>({...g,acknowledgedAt:previewReviewAcks.get(g.patternKey)||null}))};
+ }
  if(path==='auth/staff')return clone({staff});
  if(path==='auth/staff-action'){const s=staff.find(s=>s.id===b.id);if(!s||s.role==='HOD'||s.status==='removed'||!['approved','revoked','removed'].includes(b.status))throw Error('Invalid sample action');s.status=b.status;return {ok:true}}
  if(path==='auth/staff-profile'){const profile=staff.find(s=>s.id===b.id);if(!profile)throw Error('Sample account not found');const vv=visits.filter(v=>v.accountId===profile.id),rr=registrations.filter(v=>v.accountId===profile.id),done=vv.filter(v=>v.day===today()&&v.state==='Completed');return clone({profile,day:today(),summary:{completed:done.length,patients:new Set(done.map(v=>v.id)).size,visits:vv.length,registrations:rr.length},visits:vv.map(v=>({...v,...patientInfo(v)})),registrations:rr})}
