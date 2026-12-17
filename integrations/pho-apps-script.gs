@@ -20,15 +20,21 @@ function testConnection() {
 function installDailySync() {
   testConnection();
   SpreadsheetApp.openById(AASHRAY_SPREADSHEET);
-  ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='syncAashrayDaily').forEach(t=>ScriptApp.deleteTrigger(t));
-  [0,1,2].forEach(hour=>ScriptApp.newTrigger('syncAashrayDaily').timeBased().everyDays(1).atHour(hour).nearMinute(15).inTimezone('Asia/Kolkata').create());
-  console.log('Daily sync installed: approximately 00:15 IST, with retries at 01:15 and 02:15.');
+  ScriptApp.getProjectTriggers().filter(t=>['syncAashrayDaily','scheduledAashraySync'].includes(t.getHandlerFunction())).forEach(t=>ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('scheduledAashraySync').timeBased().everyMinutes(15).create();
+  console.log('Daily sync installed: first run at or after 19:00 IST, retries every 15 minutes until midnight.');
+}
+function scheduledAashraySync() {
+  if(Number(Utilities.formatDate(new Date(),'Asia/Kolkata','HH'))<19)return;
+  syncAashrayDaily();
 }
 function syncAashrayDaily() {
   const lock=LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    const day=Utilities.formatDate(new Date(Date.now()-86400000),'Asia/Kolkata','yyyy-MM-dd');
+    const now=new Date();
+    if(Number(Utilities.formatDate(now,'Asia/Kolkata','HH'))<19){console.log('Today’s 19:00 IST cutoff has not passed.');return;}
+    const day=Utilities.formatDate(now,'Asia/Kolkata','yyyy-MM-dd');
     if(day<AASHRAY_START) {console.log('First export is due after the initial reporting day.');return;}
     const row=2+(Date.parse(day+'T00:00:00Z')-Date.parse(AASHRAY_START+'T00:00:00Z'))/86400000;
     if(!Number.isInteger(row)||row<2||row>4000)throw new Error('Register capacity exceeded');
@@ -64,5 +70,5 @@ function syncAashrayDaily() {
   } finally {lock.releaseLock();}
 }
 function stopDailySync() {
-  ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='syncAashrayDaily').forEach(t=>ScriptApp.deleteTrigger(t));
+  ScriptApp.getProjectTriggers().filter(t=>['syncAashrayDaily','scheduledAashraySync'].includes(t.getHandlerFunction())).forEach(t=>ScriptApp.deleteTrigger(t));
 }
