@@ -272,3 +272,6 @@ One entry on the HOD home page opens a separate glass-style dashboard with Overv
 
 ## V0.5.51 — Smart Analysis percentages
 Adds overall daily patient–discipline assessment coverage, all-three-disciplines coverage, and team-specific coverage (Doctor/OT: selected patient cohort; OPD/Ward Counsellor: respective area). Counts use distinct patients with at least one completed assessment today, not repeat visits. Staff percentages use completed visits divided by all recorded outcomes, not individual quotas; pain distributions and outcome charts use their displayed cohort. Empty denominators show a dash. No schema change.
+
+## V0.5.52 — Today / Yesterday in Smart Analysis
+Date selector uses the server's IST day and recalculates all tabs from retained admissions and assessments on the selected date. Patients admitted later or discharged before the date are excluded. Later assessments do not influence historical outcomes. Yesterday lists recorded staff activity rather than assuming today's roster was on duty. Permanently deleted records cannot be reconstructed. Cleaner progress bars emphasize percentage, with counts below. No database migration.
