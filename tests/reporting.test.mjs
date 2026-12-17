@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {reportingRoute} from '../src/reporting.mjs';
+const token='a'.repeat(64),env={AASHRAY_HOSTED_DEMO:'1',AASHRAY_REPORT_TOKEN:token};
+const now=Date.parse('2026-12-17T19:00:00Z');
+const root='https://pgich-aashray-staff.pho-pews-demo-2026.workers.dev/api/reporting/daily';
+const request=(query='',auth=token,method='GET',url=root)=>new Request(url+query,{method,headers:auth?{Authorization:'Bearer '+auth}:{}});
+test('report API fails closed and only loads after authentication',async()=>{
+ let reads=0;const load=async()=>{reads++;return {}};
+ assert.equal((await reportingRoute(request('',null),env,now,load)).status,401);
+ assert.equal((await reportingRoute(request('','b'.repeat(64)),env,now,load)).status,401);
+ assert.equal((await reportingRoute(request(),{},now,load)).status,404);
+ assert.equal((await reportingRoute(request(),{AASHRAY_HOSTED_DEMO:'1'},now,load)).status,503);
+ assert.equal((await reportingRoute(request('',token,'POST'),env,now,load)).status,405);
+ assert.equal((await reportingRoute(request('',token,'GET',root.replace('-staff.','-demo.')),env,now,load)).status,404);
+ assert.equal((await reportingRoute(request('?day=2026-12-18'),env,now,load)).status,400);
+ assert.equal((await reportingRoute(request('?day=2026-12-16'),env,now,load)).status,400);
+ assert.equal((await reportingRoute(request('?check=1'),env,now,load)).status,200);
+ assert.equal(reads,0);
+ const response=await reportingRoute(request(),env,now,load);
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).day,'2026-12-17');
+ assert.equal(response.headers.get('Cache-Control'),'no-store');
+ assert.equal(reads,1);
+});
