@@ -12,7 +12,7 @@ export async function messageRoute(env,path,b,account,rateLimit,presenceWindowMs
  if(path==='messages/contacts'){
   // Same two-minute verified-session window as the staff dashboard. Only expose a boolean, never session identifiers or timestamps.
   const now=Date.now();
-  const rows=await db.prepare("SELECT a.id,a.name,a.role,a.designation,a.counsellor_scope AS counsellorScope,CASE WHEN a.username='amansi' AND a.role='Doctor' AND a.resident_status IS NULL THEN 1 ELSE 0 END AS developer,CASE WHEN EXISTS(SELECT 1 FROM staff_sessions s WHERE s.account_id=a.id AND s.expires_at>? AND s.last_seen_at>? AND s.last_seen_at<=?) THEN 1 ELSE 0 END AS online FROM staff_accounts a WHERE a.status='approved' AND a.removed_at IS NULL ORDER BY a.name,a.id").bind(now,now-presenceWindowMs,now).all();
+  const rows=await db.prepare("SELECT a.id,a.name,a.role,a.designation,a.counsellor_scope AS counsellorScope,CASE WHEN a.username='amansi' AND a.role='Doctor' THEN 1 ELSE 0 END AS developer,CASE WHEN EXISTS(SELECT 1 FROM staff_sessions s WHERE s.account_id=a.id AND s.expires_at>? AND s.last_seen_at>? AND s.last_seen_at<=?) THEN 1 ELSE 0 END AS online FROM staff_accounts a WHERE a.status='approved' AND a.removed_at IS NULL ORDER BY a.name,a.id").bind(now,now-presenceWindowMs,now).all();
   return response({contacts:rows.results.filter(r=>r.id!==actor).map(r=>({...r,developer:r.developer===1,online:r.online===1})),onlineCount:rows.results.filter(r=>r.online===1).length,selfOnline:rows.results.some(r=>r.id===actor&&r.online===1)});
  }
  if(path==='messages/list'){
