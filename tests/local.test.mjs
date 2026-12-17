@@ -15,6 +15,7 @@ db.exec(readFileSync(new URL('../migrations/0013_counsellor_scope.sql',import.me
 db.exec(readFileSync(new URL('../migrations/0014_staff_messages.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('../migrations/0015_fourth_floor_25_beds.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('../migrations/0016_timing_review_ack.sql',import.meta.url),'utf8'));
+db.exec(readFileSync(new URL('../migrations/0017_resident_access.sql',import.meta.url),'utf8'));
 const DB={prepare(sql){const make=(args=[])=>({bind(...a){return make(a)},async all(){return {results:db.prepare(sql).all(...args)}},async first(){return db.prepare(sql).get(...args)},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}});return make()},async batch(stmts){db.exec('BEGIN');try{let out=[];for(const s of stmts)out.push(await s.run());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
 const env={DB,TEST_LEGACY_API:'1'};async function request(path,body,host='localhost:8787',origin='http://localhost:8787'){return worker.fetch(new Request('http://'+host+'/api/'+path,body?{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}:{}),env)}
 test('scoring boundaries and incomplete items',()=>{assert.equal(painScore('NIPS',{0:1,1:2,2:1,3:1,4:1,5:1},null),7);assert.equal(painScore('FLACC',{0:2,1:2,2:2,3:2,4:2},null),10);assert.equal(painScore('NRS',{},0),0);assert.throws(()=>painScore('FPS-R',{},3));assert.throws(()=>painScore('FLACC',{0:0},null));assert.throws(()=>painScore('NIPS',{0:2,1:2,2:1,3:1,4:1,5:1},null));assert.equal(istDay('2026-12-15T19:00:00Z'),'2026-12-16')});
@@ -159,4 +160,33 @@ test('assigned counsellors have separate authenticated data and write access; HO
  const list=await (await call('auth/staff',{},cookies.scopehod)).json();assert.equal(list.staff.find(x=>x.id===ids.scopeopd).online,1);
  await call('auth/logout',{},newCookie);
  const after=await (await call('auth/staff',{},cookies.scopehod)).json();assert.equal(after.staff.find(x=>x.id===ids.scopeopd).online,0);
+});
+
+test('resident requires HOD approval and cannot mutate or access private clinical data',async()=>{
+ const base='https://pgich-aashray-staff.example.workers.dev',henv={...env,AASHRAY_HOSTED_DEMO:'1',STAFF_AUTH_KEY:'7'.repeat(64)};
+ const call=(path,body,cookie='')=>worker.fetch(new Request(base+'/api/'+path,{method:body?'POST':'GET',headers:{Origin:base,'Content-Type':'application/json',Cookie:cookie,'CF-Connecting-IP':'192.0.2.205'},...(body?{body:JSON.stringify(body)}:{})}),henv);
+ for(const [username,role] of [['residenthod','HOD'],['residentuser','Resident']]){
+  assert.equal((await call('auth/signup',{username,pin:'0123',role,name:'SAMPLE '+role,designation:role})).status,201);
+ }
+ db.prepare("UPDATE staff_accounts SET status='approved' WHERE username='residenthod'").run();
+ const h=await call('auth/login',{username:'residenthod',pin:'0123'});assert.equal(h.status,200);const hc=h.headers.get('Set-Cookie').split(';')[0];
+ const id=db.prepare("SELECT id FROM staff_accounts WHERE username='residentuser'").get().id;
+ assert.equal((await call('auth/login',{username:'residentuser',pin:'0123'})).status,403);
+ const pending=(await (await call('auth/staff',{},hc)).json()).staff.find(s=>s.id===id);
+ assert.equal(pending.role,'Resident');assert.equal(pending.status,'pending');
+ assert.equal((await call('auth/staff-action',{id,status:'approved'},hc)).status,200);
+ const storage=db.prepare('SELECT role,status,resident_status FROM staff_accounts WHERE id=?').get(id);
+ assert.equal(storage.status,'pending');assert.equal(storage.resident_status,'approved');
+ assert.throws(()=>db.prepare("UPDATE staff_accounts SET status='approved' WHERE id=?").run(id));
+ const login=await call('auth/login',{username:'residentuser',pin:'0123'});assert.equal(login.status,200);const rc=login.headers.get('Set-Cookie').split(';')[0];assert.equal((await login.json()).account.role,'Resident');
+ const data=await (await call('data',null,rc)).json();assert.ok(data.patients.length);assert.deepEqual(data.archivedPatients,[]);
+ assert.ok(data.patients.every(p=>!('crLast4' in p)));
+ assert.ok(data.records.every(r=>r.role==='Doctor'&&!('notes' in r)&&!('plan' in r)&&!('items' in r)&&!('staff' in r)));
+ for(const path of ['register','start','finish','discharge','purge-discharged','opd/add-slot','hod-review','hod-review/ack','auth/staff','auth/staff-action','auth/messages/contacts','auth/messages/send']){
+  assert.equal((await call(path,{role:'HOD',id},rc)).status,403,path);
+ }
+ assert.equal((await call('auth/presence',{},rc)).status,200);
+ assert.equal((await call('auth/staff-action',{id,status:'revoked'},hc)).status,200);
+ assert.equal((await call('data',null,rc)).status,401);
+ assert.equal((await call('auth/login',{username:'residentuser',pin:'0123'})).status,403);
 });

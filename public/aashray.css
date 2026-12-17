@@ -502,3 +502,9 @@ button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 .review-ack-actions{display:flex;justify-content:flex-end;margin-top:10px;padding-top:8px;border-top:1px solid #e0e5eb}
 #review-dialog .review-okay{min-height:40px;min-width:92px;padding:8px 18px;font-size:13px;font-weight:700;border-radius:12px;color:#344357;background:linear-gradient(155deg,#fff,#e4ebf4);border:1px solid #aebdce;box-shadow:0 2px 0 #aebdce}
 .review-acknowledged{color:#167044;font-weight:650}
+
+/* V0.5.49 — read-only resident pain dashboard */
+.resident-vacant{display:grid;place-items:center;cursor:default;box-sizing:border-box;min-height:62px}
+.resident-pain{display:inline-block;font-size:12px;font-weight:750;padding:5px 10px;border-radius:999px;background:#edf0f3;color:#485566}
+.resident-pain.pain-none{background:#d6f6df;color:#17633e}.resident-pain.pain-mild{background:#fff3b6;color:#705400}.resident-pain.pain-raised{background:#ffdfbc;color:#843e07}.resident-pain.pain-high{background:#ffe1de;color:#9c241e}
+.resident-history-row{padding:10px 0;border-bottom:1px solid #e1e6ec}.resident-history-row:last-child{border-bottom:0}

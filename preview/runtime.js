@@ -1,13 +1,13 @@
 // Browser-only synthetic demonstration. Never calls a network API or stores data persistently.
-const roleNames={Doctor:'Doctor',Counsellor:'Counsellor',OT:'Occupational Therapist',HOD:'HOD'};
-const allRoles=['Doctor','OT','Counsellor','HOD'];
+const roleNames={Doctor:'Doctor',Counsellor:'Counsellor',OT:'Occupational Therapist',HOD:'HOD',Resident:'Resident'};
+const allRoles=['Doctor','OT','Counsellor','HOD','Resident'];
 const today=()=>istDay(Date.now());
 const clone=x=>JSON.parse(JSON.stringify(x));
 const uuid=()=>crypto.randomUUID();
 const wards=[['OPD','OPD',5],['PHO Ward','PHO Ward',24],['BMT Ward','BMT Ward',10],['PHO Day Care','Day Care Ward',20],['Fourth Floor','Fourth Floor',25],['Private 1','Private 1',1],['Private 2','Private 2',1]] .map(([name,display_name,bed_count],i)=>({name,display_name,bed_count,display_order:i+1}));
 const beds=wards.flatMap(w=>Array.from({length:w.bed_count},(_,i)=>{const cubicle=w.name==='PHO Ward'?'ABCDEF'[Math.floor(i/4)]:null;return {ward:w.name,bed:cubicle?cubicle+(i%4+1):w.name==='PHO Day Care'?'D'+(i+1):w.name.startsWith('Private')?w.name:String(i+1),cubicle,sort_index:i+1}}));
 const account=r=>({id:'sample-'+r,username:'demo-'+r.toLowerCase(),name:'DEMO '+r.toUpperCase(),designation:roleNames[r],role:r,status:'approved'});
-let staff=[...roles.map(account),{...account('OT'),id:'sample-pending',username:'demo-new-user',name:'DEMO NEW USER',status:'pending'}];
+let staff=[...roles.map(account),account('Resident'),{...account('OT'),id:'sample-pending',username:'demo-new-user',name:'DEMO NEW USER',status:'pending'}];
 const dateAt=(days,h=4)=>{const d=new Date(Date.now()+19800000);return new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()+days,h,0,0)).toISOString()};
 let patients=[
  {id:'sample-p1',name:'SAMPLE CHILD A',months:144,sex:'M',crLast4:'0001',ward:'PHO Ward',bed:'A1',admittedAt:dateAt(-3),dischargedAt:null},
@@ -30,9 +30,10 @@ const patientInfo=v=>{const p=patients.find(p=>p.id===v.id);return {name:p?.name
 const previewReviewAcks=new Map();
 async function api(path,b,r){
  if(!allRoles.includes(r))throw Error('Invalid demonstration role');
+ if(r==='Resident'&&path!=='data')throw Error('Resident access is read-only');
  if(path==='data'){
   const records=visits.filter(v=>v.end&&(r==='HOD'||v.role===r||v.role==='Doctor')).map(v=>r==='HOD'||v.role===r?v:{id:v.id,day:v.day,role:v.role,score:v.score,scale:v.scale,state:v.state,staff:'',notes:'',plan:''}).sort((a,b)=>String(a.end||a.day).localeCompare(String(b.end||b.day)));
-  const active=patients.filter(p=>!p.dischargedAt),archivedPatients=['Doctor','HOD'].includes(r)?patients.filter(p=>p.dischargedAt):[],ids=new Set([...active,...archivedPatients].map(p=>p.id));return clone({patients:active,archivedPatients,wards,beds,records:records.filter(v=>ids.has(v.id)),day:today()});
+  const active=patients.filter(p=>!p.dischargedAt),archivedPatients=['Doctor','HOD'].includes(r)?patients.filter(p=>p.dischargedAt):[],ids=new Set([...active,...archivedPatients].map(p=>p.id));return clone({patients:r==='Resident'?active.map(p=>({id:p.id,name:p.name,ward:p.ward,bed:p.bed,months:p.months,sex:p.sex})):active,archivedPatients,wards,beds,records:records.filter(v=>ids.has(v.id)).map(v=>r==='Resident'?{id:v.id,role:v.role,score:v.score,scale:v.scale,state:v.state,day:v.day}:v),day:today()});
  }
  if(path==='discharge'){
   if(!['Doctor','HOD'].includes(r))throw Error('Doctor or HOD only');
