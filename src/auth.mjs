@@ -13,7 +13,7 @@ export function wardAllowed(account,ward){
  if(account?.role!=='Counsellor'||account.counsellorScope==null)return true;
  return account.counsellorScope==='OPD'?ward==='OPD':account.counsellorScope==='Ward'?typeof ward==='string'&&ward!=='OPD':false;
 }
-const publicAccount=a=>({id:a.id,username:a.username,name:a.name,role:a.role,designation:a.role==='Counsellor'?counsellorDesignation(a.counsellor_scope):a.designation,status:a.status,counsellorScope:a.counsellor_scope??null});
+const publicAccount=a=>({id:a.id,username:a.username,name:a.name,role:a.role,designation:a.role==='Counsellor'&&a.counsellor_scope?counsellorDesignation(a.counsellor_scope):a.designation,status:a.status,counsellorScope:a.counsellor_scope??null});
 const username=s=>typeof s==='string'?s.trim().toLowerCase():'';
 const pinValid=s=>typeof s==='string'&&/^[0-9]{4}$/.test(s);
 const legacyPasswordValid=s=>typeof s==='string'&&s.length>=12&&s.length<=128&&s.trim().length>=12;

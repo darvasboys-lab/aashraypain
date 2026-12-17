@@ -117,3 +117,43 @@ test('HOD purge removes only the authorized discharged record and leaves a non-i
 });
 
 test('approved OPD slot creation persists and updates shared catalogue',async()=>{const base='https://pgich-aashray-staff.example.workers.dev',henv={...env,AASHRAY_HOSTED_DEMO:'1',STAFF_AUTH_KEY:'9'.repeat(64)};const call=(path,body,cookie='')=>worker.fetch(new Request(base+'/api/'+path,{method:body?'POST':'GET',headers:{Origin:base,'Content-Type':'application/json',Cookie:cookie,'CF-Connecting-IP':'192.0.2.154'},...(body?{body:JSON.stringify(body)}:{})}),henv);assert.equal((await call('opd/add-slot',{})).status,401);assert.equal((await call('auth/signup',{username:'opdtest',pin:'0042',role:'OT',name:'OPD SAMPLE',designation:'OT'})).status,201);db.prepare("UPDATE staff_accounts SET status='approved' WHERE username='opdtest'").run();const login=await call('auth/login',{username:'opdtest',pin:'0042'});assert.equal(login.status,200);const cookie=login.headers.get('Set-Cookie').split(';')[0];for(const n of [6,7]){const added=await call('opd/add-slot',{},cookie);assert.equal(added.status,201);assert.deepEqual(await added.json(),{ok:true,bed:String(n)});}const data=await (await call('data',null,cookie)).json();assert.equal(data.wards.find(w=>w.name==='OPD').bed_count,7);assert.deepEqual(data.beds.filter(b=>b.ward==='OPD').map(b=>b.bed),['1','2','3','4','5','6','7']);assert.equal(data.beds.filter(b=>b.ward!=='OPD').length,71);assert.equal((await call('register',{ward:'OPD',bed:'7',name:'OPD EXAMPLE',crLast4:'1234',months:120,sex:'M'},cookie)).status,201);db.exec("WITH RECURSIVE n(i) AS (SELECT 8 UNION ALL SELECT i+1 FROM n WHERE i<1000) INSERT INTO ward_beds(ward,bed,cubicle,sort_index) SELECT 'OPD',CAST(i AS TEXT),NULL,i FROM n");const extra=await call('opd/add-slot',{},cookie);assert.equal(extra.status,201);assert.equal((await extra.json()).bed,'1001');assert.equal(db.prepare("SELECT bed_count FROM ward_catalog WHERE name='OPD'").get().bed_count,1001);assert.equal(db.prepare("SELECT COUNT(*) n FROM ward_beds WHERE ward!='OPD'").get().n,71);assert.ok(db.prepare("SELECT id FROM admissions WHERE ward='OPD' AND bed='7'").get());});
+
+test('assigned counsellors have separate authenticated data and write access; HOD can reassign without changing history',async()=>{
+ const base='https://pgich-aashray-staff.example.workers.dev',henv={...env,AASHRAY_HOSTED_DEMO:'1',STAFF_AUTH_KEY:'7'.repeat(64)};
+ const call=(path,body,cookie='')=>worker.fetch(new Request(base+'/api/'+path,{method:body?'POST':'GET',headers:{Origin:base,'Content-Type':'application/json',Cookie:cookie,'CF-Connecting-IP':'192.0.2.173'},...(body?{body:JSON.stringify(body)}:{})}),henv);
+ const cookies={},ids={};
+ assert.equal((await call('auth/signup',{username:'scopemissing',pin:'1234',role:'Counsellor',name:'SAMPLE MISSING',designation:'Counsellor'})).status,400);
+ for(const [user,r,scope] of [['scopehod','HOD',null],['scopeopd','Counsellor','OPD'],['scopeward','Counsellor','Ward']]){
+  assert.equal((await call('auth/signup',{username:user,pin:'1234',role:r,counsellorScope:scope,name:'SAMPLE '+user,designation:r})).status,201);
+  db.prepare("UPDATE staff_accounts SET status='approved' WHERE username=?").run(user);
+  ids[user]=db.prepare('SELECT id FROM staff_accounts WHERE username=?').get(user).id;
+  const login=await call('auth/login',{username:user,pin:'1234'});assert.equal(login.status,200);cookies[user]=login.headers.get('Set-Cookie').split(';')[0];
+  assert.equal((await login.json()).account.counsellorScope,scope);
+ }
+ const all=await (await call('data',null,cookies.scopehod)).json();
+ const opd=all.patients.find(p=>p.ward==='OPD'),ward=all.patients.find(p=>p.ward!=='OPD');
+ assert.ok(opd&&ward);
+ const o=await (await call('data',null,cookies.scopeopd)).json(),w=await (await call('data',null,cookies.scopeward)).json();
+ assert.deepEqual(o.wards.map(x=>x.name),['OPD']);assert.ok(o.patients.length&&o.patients.every(x=>x.ward==='OPD'));assert.ok(o.beds.every(x=>x.ward==='OPD'));assert.ok(o.records.every(x=>o.patients.some(p=>p.id===x.id)));
+ assert.ok(w.patients.length&&w.patients.every(x=>x.ward!=='OPD'));assert.ok(w.wards.every(x=>x.name!=='OPD'));assert.ok(w.beds.every(x=>x.ward!=='OPD'));assert.ok(w.records.every(x=>w.patients.some(p=>p.id===x.id)));
+ const start=p=>({id:p.id,name:p.name,crLast4:p.crLast4,role:'Doctor'});
+ assert.equal((await call('start',start(ward),cookies.scopeopd)).status,403);
+ assert.equal((await call('start',start(opd),cookies.scopeward)).status,403);
+ assert.equal((await call('register',{ward:ward.ward,bed:ward.bed,name:'SCOPE TEST',crLast4:'9999',months:60,sex:'F'},cookies.scopeopd)).status,403);
+ assert.equal((await call('opd/add-slot',{},cookies.scopeward)).status,403);
+ assert.equal((await call('auth/staff-scope',{id:ids.scopeopd,scope:'Ward'},cookies.scopeward)).status,403);
+ const begin=await call('start',start(opd),cookies.scopeopd);assert.equal(begin.status,200);const v=await begin.json();
+ assert.equal((await call('finish',{visitId:v.id,state:'Completed',notes:'Synthetic observation',plan:''},cookies.scopeopd)).status,200);
+ const before=db.prepare('SELECT role,staff_account_id,ended_at FROM visits WHERE id=?').get(v.id);
+ assert.equal((await call('auth/staff-scope',{id:ids.scopeopd,scope:'Ward'},cookies.scopehod)).status,200);
+ assert.equal((await call('data',null,cookies.scopeopd)).status,401);
+ assert.deepEqual(db.prepare('SELECT role,staff_account_id,ended_at FROM visits WHERE id=?').get(v.id),before);
+ const again=await call('auth/login',{username:'scopeopd',pin:'1234'});assert.equal(again.status,200);const newCookie=again.headers.get('Set-Cookie').split(';')[0];
+ assert.equal((await again.json()).account.counsellorScope,'Ward');
+ assert.equal((await call('start',start(opd),newCookie)).status,403);
+ const profile=await (await call('auth/staff-profile',{id:ids.scopeopd},cookies.scopehod)).json();assert.equal(profile.profile.counsellorScope,'Ward');assert.ok(profile.visits.some(x=>x.visitId===v.id&&x.ward==='OPD'));
+ await call('auth/presence',{},newCookie);
+ const list=await (await call('auth/staff',{},cookies.scopehod)).json();assert.equal(list.staff.find(x=>x.id===ids.scopeopd).online,1);
+ await call('auth/logout',{},newCookie);
+ const after=await (await call('auth/staff',{},cookies.scopehod)).json();assert.equal(after.staff.find(x=>x.id===ids.scopeopd).online,0);
+});
