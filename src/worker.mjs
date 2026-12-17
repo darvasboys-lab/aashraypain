@@ -1,3 +1,4 @@
+import {reportingRoute} from './reporting.mjs';
 import {dailySheets} from './daily-sheets.mjs';
 import {specialist} from '../public/specialist.mjs';
 import {painScore,roles,states,istDay,allowedScales} from './scoring.mjs';
@@ -27,6 +28,7 @@ export default {async scheduled(event,env){
   protectedHeaders.set('X-Robots-Tag','noindex, nofollow');
   return new Response(response.body,{status:response.status,statusText:response.statusText,headers:protectedHeaders});
  }
+ if(url.pathname==='/api/reporting/daily')return reportingRoute(req,env);
  if(req.method==='POST'&&req.headers.get('Origin')!==url.origin)return json({error:'Same-origin request required'},403);
  try{
  const account=legacy?null:await getAccount(req,env);
