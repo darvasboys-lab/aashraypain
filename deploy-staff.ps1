@@ -61,8 +61,8 @@ $row = $result[0].results[0]
 foreach ($field in @('patients','admissions','visits','audit_events','registrations','staff','sessions')) {
   if ($null -eq $row.$field -or $row.$field -ne 0) { throw "Nonempty or unverified table: $field" }
 }
-if ($row.beds -ne 76 -or $row.wards -ne 7) { throw 'Bed catalogue mismatch' }
-Write-Host "Verified clean database: 0 patient/staff records, 71 inpatient beds + 5 OPD slots, 7 sections"
+if ($row.beds -ne 86 -or $row.wards -ne 7) { throw 'Bed catalogue mismatch' }
+Write-Host "Verified clean database: 0 patient/staff records, 81 inpatient beds + 5 OPD slots, 7 sections"
 $bytes = New-Object byte[] 32
 $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
 try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
