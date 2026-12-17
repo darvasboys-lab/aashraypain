@@ -596,7 +596,7 @@ function paintInboxBadge(){
 function resetInbox(){
  mailEpoch++;mailViewRequest++;mailContactRequest++;mailRecipient='';mailPresenceKnown=false;mailPollBusy=false;mailSending=false;mailUnread=0;mailContacts=[];mailItems=[];mailOffset=0;mailMore=false;mailDraft=null;mailbox='inbox';
  const d=document.querySelector('#inbox-dialog');if(d?.open)d.close();
- const form=document.querySelector('#inbox-compose');if(form){form.reset();form.hidden=true;form.querySelector('button[type=submit]').disabled=false;const list=document.querySelector('#message-recipients');if(list)list.textContent=''}
+ const form=document.querySelector('#inbox-compose');if(form){form.reset();form.hidden=true;form.querySelector('#message-recipient-field').disabled=false;form.querySelector('button[type=submit]').disabled=false;const list=document.querySelector('#message-recipients');if(list)list.textContent=''}
  for(const id of ['inbox-content','inbox-error','inbox-online-count']){const el=document.getElementById(id);if(el)el.textContent=''}
  paintInboxBadge();
 }
@@ -610,6 +610,7 @@ function paintMailboxTabs(){for(const box of ['inbox','sent','compose'])document
 function openInbox(){
  if(!inboxEnabled())return;
  const d=document.querySelector('#inbox-dialog');if(!d.open)d.showModal();
+ document.querySelector('#inbox-online-count').textContent='Checking online staff…';document.querySelector('#inbox-online-count').classList.remove('has-online');
  selectMailbox('inbox');pollInbox();refreshMessageContacts();
 }
 function closeInbox(){
@@ -680,14 +681,14 @@ async function composeMessage(to=''){
  if(!inboxEnabled()||mailSending)return;
  mailbox='compose';mailContactRequest++;const epoch=mailEpoch,request=++mailViewRequest;paintMailboxTabs();inboxError();
  const form=document.querySelector('#inbox-compose');
- form.reset();mailDraft=null;mailRecipient='';mailContacts=[];form.hidden=true;document.querySelector('#inbox-content').textContent='Loading staff…';
+ form.reset();form.querySelector('#message-recipient-field').disabled=false;mailDraft=null;mailRecipient='';mailContacts=[];form.hidden=true;document.querySelector('#inbox-content').textContent='Loading staff…';
  try{const d=await api('auth/messages/contacts',{});if(epoch!==mailEpoch||request!==mailViewRequest||mailbox!=='compose'||!document.querySelector('#inbox-dialog').open)return;
   mailContacts=Array.isArray(d.contacts)?d.contacts:[];paintMessagePresence(d);
   document.querySelector('#inbox-content').textContent='';form.hidden=false;
   if(to&&mailContacts.some(p=>p.id===to))mailRecipient=to;
   else if(to)inboxError('This sender is no longer available for replies.');
   paintMessageRecipients();
- }catch(e){if(epoch===mailEpoch&&request===mailViewRequest){document.querySelector('#inbox-content').textContent='';inboxError(e.message)}}
+ }catch(e){if(epoch===mailEpoch&&request===mailViewRequest){document.querySelector('#inbox-content').textContent='';paintMessagePresence();inboxError(e.message)}}
 }
 async function replyMessage(id){
  const m=mailItems.find(x=>x.id===id);if(!m||mailbox!=='inbox')return;
@@ -700,10 +701,10 @@ async function sendMessage(event){
  const form=event.currentTarget,to=mailRecipient,body=document.querySelector('#message-body').value.trim(),btn=form.querySelector('button[type=submit]');
  if(!mailContacts.some(p=>p.id===to)||!body||body.length>1500){inboxError('Choose an approved recipient and enter a message.');return}
  if(!mailDraft||mailDraft.to!==to||mailDraft.body!==body)mailDraft={to,body,id:crypto.randomUUID()};
- const epoch=mailEpoch;mailSending=true;btn.disabled=true;inboxError();
+ const epoch=mailEpoch;mailSending=true;btn.disabled=true;form.querySelector('#message-recipient-field').disabled=true;inboxError();
  try{await api('auth/messages/send',{recipientId:to,body,requestId:mailDraft.id});if(epoch!==mailEpoch)return;mailDraft=null;form.reset();mailSending=false;btn.disabled=false;await selectMailbox('sent');pollInbox()}
  catch(e){if(epoch===mailEpoch)inboxError(e.message)}
- finally{if(epoch===mailEpoch){mailSending=false;btn.disabled=!mailRecipient}}
+ finally{if(epoch===mailEpoch){mailSending=false;form.querySelector('#message-recipient-field').disabled=false;btn.disabled=!mailRecipient}}
 }
 
 document.querySelector('#inbox-dialog').addEventListener('cancel',e=>{if(mailSending)e.preventDefault();else {mailViewRequest++;mailContactRequest++}});
