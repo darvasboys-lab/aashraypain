@@ -431,7 +431,7 @@ async function copyPatientSummary(){
 }
 
 async function copyPlan(){let t=document.querySelector('#copytext');try{await navigator.clipboard.writeText(t.value);document.querySelector('#copied').textContent=' Copied';}catch{t.hidden=false;t.select();document.querySelector('#copied').textContent=' Select and copy the text manually.'}}
-function clearSessionView(){const pd=document.querySelector('#purge-dialog');if(pd){if(pd.open)pd.close();pd.querySelector('form').reset();pd.querySelector('.discharge-patient').textContent='';delete pd.dataset.admission;}const dd=document.querySelector('#discharge-dialog');if(dd?.open)dd.close();closeStaffProfile();closeStaffAccounts();staffRequest++;staffBusy=false;staffLoaded=false;staffError='';lastRenew=0;presenceVerifiedAt=0;patients=[];archivedPatients=[];records=[];wards=[];beds=[];visit=null;pid=null;registrationBed=null;bedDirectoryWard=null;patientDirectoryTab='active';screen='list';staffList=[];paintStaffAccounts();hodReviewData=null;hodReviewError='';document.querySelector('#tabs').innerHTML='';document.querySelector('#staff-caption').textContent='';paintReview();const d=document.querySelector('#settings-dialog');if(d.open)d.close()}
+function clearSessionView(){resetInbox();const pd=document.querySelector('#purge-dialog');if(pd){if(pd.open)pd.close();pd.querySelector('form').reset();pd.querySelector('.discharge-patient').textContent='';delete pd.dataset.admission;}const dd=document.querySelector('#discharge-dialog');if(dd?.open)dd.close();closeStaffProfile();closeStaffAccounts();staffRequest++;staffBusy=false;staffLoaded=false;staffError='';lastRenew=0;presenceVerifiedAt=0;patients=[];archivedPatients=[];records=[];wards=[];beds=[];visit=null;pid=null;registrationBed=null;bedDirectoryWard=null;patientDirectoryTab='active';screen='list';staffList=[];paintStaffAccounts();hodReviewData=null;hodReviewError='';document.querySelector('#tabs').innerHTML='';document.querySelector('#staff-caption').textContent='';paintReview();const d=document.querySelector('#settings-dialog');if(d.open)d.close()}
 // A remembered designation is a navigation preference, never authorization.
 const onboardingKey='aashray.staff.role.v1';
 function rememberedRole(){try{const r=localStorage.getItem(onboardingKey);return Object.hasOwn(roleNames,r)?r:null}catch{return null}}
@@ -439,7 +439,7 @@ function rememberRole(r){if(!Object.hasOwn(roleNames,r))return;try{localStorage.
 let onboardingRole=rememberedRole()||entryRole||null;
 function chooseOnboardingRole(r){if(!Object.hasOwn(roleNames,r)||signedAccount)return;onboardingRole=r;rememberRole(r);signupMode=true;showLogin()}
 function changeOnboardingRole(){if(signedAccount)return;try{localStorage.removeItem(onboardingKey)}catch{}onboardingRole=null;signupMode=false;showLogin()}
-function showLogin(message='',notice=false){
+function showLogin(message='',notice=false){resetInbox();
  document.querySelector('.account-settings').hidden=true;paintReview();paintStaffAccounts();
  document.title='AASHRAY';
  const el=document.querySelector('#app');
@@ -456,7 +456,7 @@ async function submitAuth(e){
  const username=document.querySelector('#login-user').value,pin=document.querySelector('#login-pin').value;
  try{if(signupMode){const r=onboardingRole;if(!Object.hasOwn(roleNames,r))throw Error('Select your role');await api('auth/signup',{username,pin,role:baseRole(r),counsellorScope:onboardingScope(r),name:formatStaffName(document.querySelector('#login-name').value,baseRole(r)),designation:roleNames[r]});rememberRole(r);signupMode=false;showLogin(r==='HOD'?'Registration received. Await administrator approval, then sign in.':'Registration received. Await HOD approval, then sign in.',true);document.querySelector('#login-user').value=username}else{const d=await api('auth/login',{username,pin});await enterAccount(d.account)}}catch(e){err.className=e.message==='Account awaiting approval'?'onboarding-notice':'error';err.textContent=e.message==='Account awaiting approval'?'Your account is awaiting approval. Sign in after approval.':e.message;btn.disabled=false}
 }
-async function enterAccount(a){signedAccount=a;role=a.role;onboardingRole=a.role==='Counsellor'?(a.counsellorScope==='OPD'?'OPDCounsellor':a.counsellorScope==='Ward'?'WardCounsellor':'Counsellor'):a.role;rememberRole(onboardingRole);authReady=true;screen='list';ward='All wards';bedDirectoryWard=null;presenceVerifiedAt=0;document.querySelector('.account-settings').hidden=false;paintReview();paintStaffAccounts();sendPresence();try{if(location.pathname!=='/')history.replaceState(null,'','/')}catch{}try{await load();render();if(role==='HOD'){fetchReview(true);loadStaff()}}catch(e){if(signedAccount){document.querySelector('#app').textContent='Unable to load dashboard: '+e.message;document.querySelector('#app').insertAdjacentHTML('beforeend','<p><button onclick="location.reload()">Retry</button></p>')}}}
+async function enterAccount(a){signedAccount=a;role=a.role;onboardingRole=a.role==='Counsellor'?(a.counsellorScope==='OPD'?'OPDCounsellor':a.counsellorScope==='Ward'?'WardCounsellor':'Counsellor'):a.role;rememberRole(onboardingRole);authReady=true;screen='list';ward='All wards';bedDirectoryWard=null;presenceVerifiedAt=0;document.querySelector('.account-settings').hidden=false;paintReview();paintStaffAccounts();sendPresence();paintInboxBadge();pollInbox();try{if(location.pathname!=='/')history.replaceState(null,'','/')}catch{}try{await load();render();if(role==='HOD'){fetchReview(true);loadStaff()}}catch(e){if(signedAccount){document.querySelector('#app').textContent='Unable to load dashboard: '+e.message;document.querySelector('#app').insertAdjacentHTML('beforeend','<p><button onclick="location.reload()">Retry</button></p>')}}}
 async function logoutStaff(){if(!confirm(visit?'Sign out and leave unfinished visit?':'Sign out of AASHRAY on this device?'))return;try{await api('auth/logout',{});signedAccount=null;clearSessionView();signupMode=false;showLogin()}catch(e){alert(e.message)}}
 function showAccountSettings(){if(!signedAccount)return;if(globalThis.AASHRAY_PREVIEW){const d=document.querySelector('#settings-dialog');d.querySelector('form').innerHTML='<div class="row space"><h2>Demo settings</h2><button type="button" onclick="document.querySelector(\'#settings-dialog\').close()">×</button></div><p class="quiet">Sample data only. Refresh the page to reset all sample entries.</p><button type="button" onclick="if(confirm(\'Reset all sample data?\'))location.reload()">Reset demonstration</button>';if(!d.open)d.showModal();return}const d=document.querySelector('#settings-dialog');d.querySelector('form').innerHTML=`<div class="row space"><h2>My account</h2><button type="button" aria-label="Close settings" onclick="document.querySelector('#settings-dialog').close()">×</button></div><p><strong>${esc(formatStaffName(signedAccount.name))}</strong><br>${esc(signedAccount.username)} · ${esc(signedAccount.designation)}</p><p class="quiet">Stay signed in on this personal device. Access renews automatically with regular use.</p>${signedAccount.role==='Doctor'?`<div class="overview-setting"><strong>Dashboard layout</strong><p class="quiet">Overview uses your existing Doctor access only.</p><button type="button" onclick="setDoctorOverview(${!doctorOverviewEnabled()})">${doctorOverviewEnabled()?'Switch to rounds':'Use clinical overview'}</button></div>`:''}<div class="settings-signout"><button type="button" onclick="logoutStaff()">Sign out</button></div>`;if(!d.open)d.showModal()}
 
@@ -553,5 +553,96 @@ async function loadStaff(force=false){
 }
 async function staffAction(accountId,status){if(signedAccount?.role!=='HOD')return;const s=staffList.find(x=>x.id===accountId);if(!s||s.status==='removed')return;const prompt=status==='removed'?'Remove '+s.name+'? Their access will end immediately. Past assessments and audit history will be preserved. This cannot be undone from the app.':(status==='approved'?'Approve ':'Revoke ')+s.name+'?';if(!confirm(prompt))return;try{await api('auth/staff-action',{id:s.id,status});await loadStaff(true)}catch(e){alert(e.message)}}
 
+// Private staff inbox: state is held in memory and cleared at sign-out.
+let mailbox='inbox',mailUnread=0,mailPollBusy=false,mailEpoch=0,mailViewRequest=0,mailContacts=[],mailItems=[],mailOffset=0,mailMore=false,mailSending=false,mailDraft=null;
+function inboxEnabled(){return !!signedAccount&&!globalThis.AASHRAY_PREVIEW}
+function paintInboxBadge(){
+ const b=document.querySelector('#inbox-button'),n=document.querySelector('#inbox-count');if(!b||!n)return;
+ const visible=inboxEnabled();b.hidden=!visible;n.hidden=!visible||mailUnread===0;n.textContent=mailUnread>99?'99+':String(mailUnread);
+ b.setAttribute('aria-label',mailUnread?'Inbox, '+mailUnread+' unread messages':'Inbox');b.title=mailUnread?'Inbox · '+mailUnread+' unread':'Inbox';
+}
+function resetInbox(){
+ mailEpoch++;mailViewRequest++;mailPollBusy=false;mailSending=false;mailUnread=0;mailContacts=[];mailItems=[];mailOffset=0;mailMore=false;mailDraft=null;mailbox='inbox';
+ const d=document.querySelector('#inbox-dialog');if(d?.open)d.close();
+ const form=document.querySelector('#inbox-compose');if(form){form.reset();form.hidden=true;form.querySelector('button[type=submit]').disabled=false;const sel=form.querySelector('select');if(sel)sel.textContent=''}
+ for(const id of ['inbox-content','inbox-error']){const el=document.getElementById(id);if(el)el.textContent=''}
+ paintInboxBadge();
+}
+async function pollInbox(){
+ if(!inboxEnabled()||document.hidden||mailPollBusy)return;
+ const epoch=mailEpoch,actor=signedAccount.id;mailPollBusy=true;
+ try{const d=await api('auth/messages/count',{});if(mailEpoch===epoch&&signedAccount?.id===actor){mailUnread=Number.isInteger(d.unread)&&d.unread>=0?d.unread:0;paintInboxBadge()}}catch{}finally{if(mailEpoch===epoch)mailPollBusy=false}
+}
+function inboxError(message=''){const el=document.querySelector('#inbox-error');if(el)el.textContent=message}
+function paintMailboxTabs(){for(const box of ['inbox','sent','compose'])document.querySelector('#inbox-tab-'+box).setAttribute('aria-pressed',String(box===mailbox))}
+function openInbox(){
+ if(!inboxEnabled())return;
+ const d=document.querySelector('#inbox-dialog');if(!d.open)d.showModal();
+ selectMailbox('inbox');pollInbox();
+}
+function closeInbox(){
+ if(mailSending)return;
+ const d=document.querySelector('#inbox-dialog');if(d.open)d.close();mailViewRequest++;
+}
+function messagePerson(name,r,scope){return formatStaffName(name,r)+' · '+staffRoleLabel({role:r,counsellorScope:scope})}
+function messageTime(t){const d=new Date(t);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:true}).format(d)+' IST':''}
+function renderMailbox(){
+ const el=document.querySelector('#inbox-content');if(mailbox==='compose')return;
+ const inbox=mailbox==='inbox';
+ el.innerHTML='<div class="inbox-list-tools"><small>'+(inbox?'Received messages':'Sent messages')+'</small><button type="button" onclick="selectMailbox(mailbox)">Refresh</button></div>'+
+ (mailItems.length?mailItems.map(m=>{
+  const unread=inbox&&!m.readAt,person=inbox?messagePerson(m.senderName,m.senderRole,m.senderScope):messagePerson(m.recipientName,m.recipientRole,m.recipientScope);
+  return '<article class="inbox-message'+(unread?' unread':'')+'"><div class="inbox-message-head"><strong>'+esc(person)+'</strong>'+(unread?'<span class="inbox-new">New</span>':'')+'</div><small>'+esc(messageTime(m.sentAt))+'</small><p class="inbox-message-body">'+esc(m.body)+'</p>'+(inbox?'<div class="inbox-message-actions">'+(unread?'<button type="button" data-message="'+esc(m.id)+'" onclick="markMessageRead(this.dataset.message)">Mark read</button>':'')+'<button type="button" data-message="'+esc(m.id)+'" onclick="replyMessage(this.dataset.message)">Reply</button></div>':'<small class="inbox-delivery">'+(m.readAt?'Read':'Sent')+'</small>')+'</article>';
+ }).join(''):'<p class="quiet inbox-empty">No '+(inbox?'received':'sent')+' messages yet.</p>')+(mailMore?'<button type="button" class="inbox-older" onclick="loadMailbox(true)">Load older messages</button>':'');
+}
+async function selectMailbox(box){
+ if(!inboxEnabled()||mailSending||!['inbox','sent'].includes(box))return;
+ mailbox=box;mailItems=[];mailOffset=0;mailMore=false;mailViewRequest++;document.querySelector('#inbox-compose').hidden=true;paintMailboxTabs();inboxError();document.querySelector('#inbox-content').textContent='Loading messages…';await loadMailbox();
+}
+async function loadMailbox(older=false){
+ if(!inboxEnabled()||mailbox==='compose')return;
+ const epoch=mailEpoch,request=++mailViewRequest,box=mailbox,offset=older?mailOffset:0;
+ try{const d=await api('auth/messages/list',{box,offset});if(epoch!==mailEpoch||request!==mailViewRequest||mailbox!==box||!document.querySelector('#inbox-dialog').open)return;
+  const items=older?[...mailItems,...d.messages]:d.messages;mailItems=[...new Map(items.map(m=>[m.id,m])).values()];mailOffset=offset+d.messages.length;mailMore=!!d.more;inboxError();renderMailbox();
+ }catch(e){if(epoch===mailEpoch&&request===mailViewRequest){document.querySelector('#inbox-content').textContent='';inboxError(e.message)}}
+}
+async function markMessageRead(id){
+ if(!inboxEnabled()||mailbox!=='inbox')return;
+ const epoch=mailEpoch;
+ try{await api('auth/messages/read',{id});if(epoch!==mailEpoch)return;mailItems=mailItems.map(m=>m.id===id?{...m,readAt:new Date().toISOString()}:m);if(mailbox==='inbox')renderMailbox();pollInbox()}catch(e){if(epoch===mailEpoch)inboxError(e.message)}
+}
+async function composeMessage(to=''){
+ if(!inboxEnabled()||mailSending)return;
+ mailbox='compose';const epoch=mailEpoch,request=++mailViewRequest;paintMailboxTabs();inboxError();
+ const form=document.querySelector('#inbox-compose'),select=document.querySelector('#message-recipient');
+ form.reset();mailDraft=null;mailContacts=[];form.hidden=true;document.querySelector('#inbox-content').textContent='Loading staff…';
+ try{const d=await api('auth/messages/contacts',{});if(epoch!==mailEpoch||request!==mailViewRequest||mailbox!=='compose'||!document.querySelector('#inbox-dialog').open)return;
+  mailContacts=d.contacts;select.replaceChildren(new Option('Select approved staff',''));
+  for(const p of mailContacts)select.add(new Option(messagePerson(p.name,p.role,p.counsellorScope),p.id));
+  document.querySelector('#inbox-content').textContent='';form.hidden=false;
+  if(to&&mailContacts.some(p=>p.id===to))select.value=to;
+  else if(to)inboxError('This sender is no longer available for replies.');
+  if(!mailContacts.length)inboxError('No other approved staff accounts are available.');
+  form.querySelector('button[type=submit]').disabled=!mailContacts.length;
+ }catch(e){if(epoch===mailEpoch&&request===mailViewRequest){document.querySelector('#inbox-content').textContent='';inboxError(e.message)}}
+}
+async function replyMessage(id){
+ const m=mailItems.find(x=>x.id===id);if(!m||mailbox!=='inbox')return;
+ const epoch=mailEpoch,request=mailViewRequest;
+ if(!m.readAt){await markMessageRead(id);if(epoch!==mailEpoch||request!==mailViewRequest||mailbox!=='inbox')return}
+ await composeMessage(m.senderId);
+}
+async function sendMessage(event){
+ event.preventDefault();if(!inboxEnabled()||mailbox!=='compose'||mailSending)return;
+ const form=event.currentTarget,to=document.querySelector('#message-recipient').value,body=document.querySelector('#message-body').value.trim(),btn=form.querySelector('button[type=submit]');
+ if(!mailContacts.some(p=>p.id===to)||!body||body.length>1500){inboxError('Choose an approved recipient and enter a message.');return}
+ if(!mailDraft||mailDraft.to!==to||mailDraft.body!==body)mailDraft={to,body,id:crypto.randomUUID()};
+ const epoch=mailEpoch;mailSending=true;btn.disabled=true;inboxError();
+ try{await api('auth/messages/send',{recipientId:to,body,requestId:mailDraft.id});if(epoch!==mailEpoch)return;mailDraft=null;form.reset();mailSending=false;btn.disabled=false;await selectMailbox('sent');pollInbox()}
+ catch(e){if(epoch===mailEpoch)inboxError(e.message)}
+ finally{if(epoch===mailEpoch){mailSending=false;btn.disabled=false}}
+}
+
+document.querySelector('#inbox-dialog').addEventListener('cancel',e=>{if(mailSending)e.preventDefault();else mailViewRequest++});
 document.querySelector('#settings-dialog').addEventListener('cancel',e=>{if(firstSetup)e.preventDefault()});
-(async()=>{authReady=true;try{specialistModule=globalThis.AASHRAY_SPECIALIST||(await import('/specialist.mjs?v=051')).specialist}catch(e){document.querySelector('#app').textContent='Unable to load assessment modules. Refresh the page.';return}if(globalThis.AASHRAY_PREVIEW){role='Doctor';signedAccount=globalThis.AASHRAY_PREVIEW.account(role);document.querySelector('.account-settings').hidden=false;await load();render();paintReview();paintStaffAccounts();return}try{const d=await api('auth/session',{});if(d.account){lastRenew=Date.now();await enterAccount(d.account)}else showLogin()}catch(e){showLogin(e.message)}setInterval(refreshShared,12000);setInterval(fetchReview,12000);setInterval(loadStaff,12000);window.addEventListener('focus',()=>loadStaff());document.addEventListener('visibilitychange',()=>loadStaff());document.addEventListener('visibilitychange',refreshShared);window.addEventListener('focus',refreshShared);document.addEventListener('visibilitychange',()=>fetchReview());window.addEventListener('focus',()=>fetchReview());setInterval(renewSession,60000);window.addEventListener('focus',renewSession);document.addEventListener('visibilitychange',renewSession);setInterval(sendPresence,45000);window.addEventListener('focus',sendPresence);document.addEventListener('visibilitychange',sendPresence)})();
+(async()=>{authReady=true;try{specialistModule=globalThis.AASHRAY_SPECIALIST||(await import('/specialist.mjs?v=051')).specialist}catch(e){document.querySelector('#app').textContent='Unable to load assessment modules. Refresh the page.';return}if(globalThis.AASHRAY_PREVIEW){role='Doctor';signedAccount=globalThis.AASHRAY_PREVIEW.account(role);document.querySelector('.account-settings').hidden=false;await load();render();paintReview();paintStaffAccounts();return}try{const d=await api('auth/session',{});if(d.account){lastRenew=Date.now();await enterAccount(d.account)}else showLogin()}catch(e){showLogin(e.message)}setInterval(refreshShared,12000);setInterval(fetchReview,12000);setInterval(loadStaff,12000);window.addEventListener('focus',()=>loadStaff());document.addEventListener('visibilitychange',()=>loadStaff());document.addEventListener('visibilitychange',refreshShared);window.addEventListener('focus',refreshShared);document.addEventListener('visibilitychange',()=>fetchReview());window.addEventListener('focus',()=>fetchReview());setInterval(renewSession,60000);window.addEventListener('focus',renewSession);document.addEventListener('visibilitychange',renewSession);setInterval(sendPresence,45000);window.addEventListener('focus',sendPresence);document.addEventListener('visibilitychange',sendPresence);setInterval(pollInbox,15000);window.addEventListener('focus',pollInbox);document.addEventListener('visibilitychange',pollInbox)})();

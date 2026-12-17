@@ -1,4 +1,5 @@
 // Staff evaluation only: four-digit PIN with server-side attempt limits. Not clinical production authentication.
+import {messageRoute} from './messages.mjs';
 export const SESSION_SECONDS=30*24*60*60;
 const RENEW_AFTER_MS=24*60*60*1000;
 export const PRESENCE_WINDOW_MS=120000;
@@ -68,6 +69,7 @@ export async function authRoute(req,env,path,b,account){
   return response({account:publicAccount(a)},200,{'Set-Cookie':cookieHeader(req,token,age)});
  }
  if(!account)return response({error:'Sign in required'},401);
+ if(path.startsWith('messages/'))return messageRoute(env,path,b,account,()=>limit(env,'messages:'+account.id,30,1));
  if(path==='logout'){
   await env.DB.prepare('DELETE FROM staff_sessions WHERE token_hash=?').bind(await digest(cookie(req))).run();
   return response({ok:true},200,{'Set-Cookie':cookieHeader(req,'',0)});

@@ -436,3 +436,19 @@ button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 
 /* V0.5.40 — only active green presence dots; offline controls occupy no space */
 .role-presence-action[hidden],#personal-presence:empty{display:none}
+
+/* V0.5.41 — AASHRAY private staff inbox */
+.inbox-button{position:relative;width:44px;flex-shrink:0}.inbox-button[hidden]{display:none}
+#inbox-dialog{width:min(94vw,520px);max-height:86vh;max-height:86dvh;overscroll-behavior:contain;padding:15px}
+.inbox-heading h2{margin:0;font-size:20px}.inbox-close{font-size:23px;padding:4px 12px}
+.inbox-tabs{display:grid;grid-template-columns:1fr 1fr 1.35fr;gap:5px;margin:12px 0 8px}.inbox-tabs button{min-width:0;padding:7px 4px;font-size:12px;border-radius:10px;background:#f5f7fa;box-shadow:0 2px 0 #dce1e8}
+.inbox-tabs button[aria-pressed=true]{background:linear-gradient(#fff,#e1e8f1);border-color:#aebdce;color:#344357;box-shadow:0 3px 0 #aebdce;font-weight:750}
+.inbox-tabs button:active{transform:translateY(2px);box-shadow:none}
+.inbox-list-tools{display:flex;justify-content:space-between;align-items:center;margin:8px 0}.inbox-list-tools button,.inbox-message-actions button{font-size:12px;padding:6px 10px;min-height:36px}
+.inbox-message{background:#fff;border:1px solid #dce1e8;border-radius:14px;padding:12px;margin:8px 0}.inbox-message.unread{border-color:#9fb5a7;background:#f6fcf8}
+.inbox-message-head{display:flex;align-items:flex-start;justify-content:space-between;gap:6px}.inbox-message-head strong{font-size:13px;color:#344357;overflow-wrap:anywhere}.inbox-new{color:#16834f;font-size:11px;font-weight:750}
+.inbox-message-body{font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;color:#20242b}.inbox-message-actions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}.inbox-delivery{display:block;text-align:right}.inbox-empty{text-align:center;padding:16px 0}.inbox-older{width:100%}
+#inbox-compose[hidden]{display:none}#inbox-compose label{display:block;margin:12px 0 5px;font-size:13px;font-weight:650}#inbox-compose select,#inbox-compose textarea{width:100%;max-width:100%;min-height:44px}#inbox-compose textarea{resize:vertical;padding:10px}.inbox-safety{font-size:12px;color:#626b78}#inbox-error:empty{display:none}
+@media(max-width:480px){.header-line:has(#staff-shortcut:not([hidden])){flex-wrap:wrap;gap:6px}.header-line:has(#staff-shortcut:not([hidden])) .brand{flex:1 0 100%}.header-line:has(#staff-shortcut:not([hidden])) .header-actions{margin-left:auto}.inbox-tabs button{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.inbox-tabs button:active{transform:none}}
+@media(forced-colors:active){.inbox-tabs button[aria-pressed=true]{border:2px solid Highlight}.inbox-new{color:Highlight}.inbox-message.unread{border:2px solid Highlight}}

@@ -251,3 +251,6 @@ Replaces the HOD online count capsule with individual care-team presence dots be
 
 ## V0.5.40 — green-only presence
 Show a green dot only for a verified recent check-in. Hide offline, unassigned and unavailable presence indicators completely in staff lists, care-team progress and the personal header. No presence policy or permission changes.
+
+## V0.5.41 — internal staff inbox
+Apply migration 0014 after 0012 and 0013 before deploying. A header envelope opens Inbox, Sent and New message. Only approved signed-in staff can communicate with other approved staff, including HOD. Messages are scoped to sender/recipient; HOD has no automatic access to others' mailboxes. Recipients can mark read or reply, unread count polls every 15 seconds while visible, older messages paginate. Messages are plain text, limited to 1500 characters, stored in the AASHRAY D1 database, and cleared from client memory on sign-out. Sending is rate limited and retry-safe. No attachments, external delivery, push notifications, broadcast or patient-record linkage. Intended for non-sensitive staff coordination only, not urgent clinical communication. Existing PIN authentication is not MFA and messages are not end-to-end encrypted. No changes to PEWS or clinical records.
