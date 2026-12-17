@@ -481,3 +481,19 @@ button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 .patient-directory .patient-sort-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){.patient-directory .patient-sort-button:active{transform:none}}
 @media(forced-colors:active){.patient-directory .patient-sort-button{background:ButtonFace;color:ButtonText;border-color:ButtonText;box-shadow:none}}
+
+/* V0.5.46 — staff recipient list with lightweight verified presence */
+.inbox-title-wrap{display:flex;flex-direction:column;gap:3px;min-width:0}
+#inbox-online-count{font-size:11px;font-weight:650;color:#626b78}
+#inbox-online-count.has-online{color:#167044}
+#message-recipient-field{min-width:0;padding:0;margin:10px 0 12px;border:0}
+#message-recipient-field legend{padding:0;margin-bottom:6px;font-size:13px;font-weight:700;color:#344357}
+#message-recipients{display:grid;gap:5px;max-height:235px;overflow-y:auto;overscroll-behavior:contain;padding:2px}
+#inbox-compose .message-contact{display:flex;align-items:center;gap:10px;margin:0;padding:9px 10px;min-height:48px;border:1px solid #d7dee7;border-radius:12px;background:linear-gradient(155deg,#fff,#f3f6f9);cursor:pointer;box-shadow:0 1px 2px #3443570c}
+#inbox-compose .message-contact:has(input:checked){border-color:#6d849d;background:#edf3fa;box-shadow:inset 0 0 0 1px #6d849d}
+#inbox-compose .message-contact input[type=radio]{appearance:auto;flex:0 0 16px;width:16px;height:16px;min-height:0;margin:0;padding:0;accent-color:#526e8b}
+.message-contact-detail{display:flex;flex-direction:column;gap:3px;min-width:0}
+.message-contact-detail strong{font-size:13px;font-weight:750;color:#344357;overflow-wrap:anywhere}
+.message-contact-detail small{font-size:11px;font-weight:500}
+.message-contact-detail .staff-presence.online{display:inline-block;vertical-align:middle;margin-left:3px}
+@media(forced-colors:active){#inbox-compose .message-contact:has(input:checked){border:2px solid Highlight}}
