@@ -1,7 +1,7 @@
 // Internal coordination only. No patient records or cross-account mailbox access.
 const response=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 const validId=v=>typeof v==='string'&&v.length>0&&v.length<=100;
-export async function messageRoute(env,path,b,account,rateLimit){
+export async function messageRoute(env,path,b,account,rateLimit,presenceWindowMs=120000){
  if(!account||account.status!=='approved')return response({error:'Sign in required'},401);
  if(!b||typeof b!=='object'||Array.isArray(b))return response({error:'Invalid request'},400);
  const actor=account.id,db=env.DB;
@@ -10,8 +10,10 @@ export async function messageRoute(env,path,b,account,rateLimit){
   return response({unread:row.unread});
  }
  if(path==='messages/contacts'){
-  const rows=await db.prepare("SELECT id,name,role,designation,counsellor_scope AS counsellorScope FROM staff_accounts WHERE id<>? AND status='approved' AND removed_at IS NULL ORDER BY name,id").bind(actor).all();
-  return response({contacts:rows.results});
+  // Same two-minute verified-session window as the staff dashboard. Only expose a boolean, never session identifiers or timestamps.
+  const now=Date.now();
+  const rows=await db.prepare("SELECT a.id,a.name,a.role,a.designation,a.counsellor_scope AS counsellorScope,CASE WHEN EXISTS(SELECT 1 FROM staff_sessions s WHERE s.account_id=a.id AND s.expires_at>? AND s.last_seen_at>? AND s.last_seen_at<=?) THEN 1 ELSE 0 END AS online FROM staff_accounts a WHERE a.status='approved' AND a.removed_at IS NULL ORDER BY a.name,a.id").bind(now,now-presenceWindowMs,now).all();
+  return response({contacts:rows.results.filter(r=>r.id!==actor).map(r=>({...r,online:r.online===1})),onlineCount:rows.results.filter(r=>r.online===1).length,selfOnline:rows.results.some(r=>r.id===actor&&r.online===1)});
  }
  if(path==='messages/list'){
   if(!['inbox','sent'].includes(b.box))return response({error:'Choose Inbox or Sent'},400);
