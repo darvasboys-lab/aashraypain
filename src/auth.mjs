@@ -1,6 +1,7 @@
 // Staff evaluation only: four-digit PIN with server-side attempt limits. Not clinical production authentication.
 export const SESSION_SECONDS=30*24*60*60;
 const RENEW_AFTER_MS=24*60*60*1000;
+export const PRESENCE_WINDOW_MS=120000;
 const enc=new TextEncoder();
 const hex=b=>Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,'0')).join('');
 const randomHex=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -65,9 +66,15 @@ export async function authRoute(req,env,path,b,account){
   await env.DB.prepare('DELETE FROM staff_sessions WHERE token_hash=?').bind(await digest(cookie(req))).run();
   return response({ok:true},200,{'Set-Cookie':cookieHeader(req,'',0)});
  }
+ if(path==='presence'){
+  const now=Date.now();
+  await env.DB.prepare("UPDATE staff_sessions SET last_seen_at=? WHERE token_hash=? AND account_id=? AND expires_at>? AND last_seen_at<=? AND EXISTS(SELECT 1 FROM staff_accounts WHERE id=? AND status='approved' AND removed_at IS NULL)").bind(now,await digest(cookie(req)),account.id,now,now-30000,account.id).run();
+  return response({ok:true});
+ }
  if(path==='staff'){
   if(account.role!=='HOD')return response({error:'HOD only'},403);
-  const rows=await env.DB.prepare("SELECT id,username,name,role,designation,CASE WHEN removed_at IS NOT NULL THEN 'removed' ELSE status END AS status,created_at,approved_at,removed_at,removed_by FROM staff_accounts WHERE role<>'HOD' ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,name").all();
+  const now=Date.now();
+  const rows=await env.DB.prepare("SELECT a.id,a.username,a.name,a.role,a.designation,CASE WHEN a.removed_at IS NOT NULL THEN 'removed' ELSE a.status END AS status,a.created_at,a.approved_at,a.removed_at,a.removed_by,CASE WHEN a.status='approved' AND a.removed_at IS NULL AND EXISTS(SELECT 1 FROM staff_sessions s WHERE s.account_id=a.id AND s.expires_at>? AND s.last_seen_at>? AND s.last_seen_at<=?) THEN 1 ELSE 0 END AS online FROM staff_accounts a WHERE a.role<>'HOD' ORDER BY CASE a.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,a.name").bind(now,now-PRESENCE_WINDOW_MS,now).all();
   return response({staff:rows.results});
  }
  if(path==='staff-profile'){

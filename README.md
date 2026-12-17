@@ -231,3 +231,6 @@ Display (Developer) beside the existing amansi Doctor account in the staff list.
 
 ## V0.5.34 — View work action
 The existing staff profile link now presents View work as a compact raised glass action with bold text, hover, pressed and keyboard-focus states. The original full-row profile button remains the only interactive control; no access or workflow changes.
+
+## V0.5.35 — recent activity and ward selector
+Apply migration 0012 before deploying. Visible authenticated clients send a session-scoped heartbeat on entry, focus and every 45 seconds; the server throttles writes to at most once per 30 seconds per session. Existing HOD-only staff list returns green when an approved, nonremoved account has a valid session with a heartbeat less than two minutes old, grey otherwise. Expired/revoked sessions do not count. No patient data, location, or activity history is captured by presence; only the latest check-in per session. Existing sessions start offline until the updated client checks in. The dashboard and registration ward selectors retain native dropdown behavior with raised glass styling.
