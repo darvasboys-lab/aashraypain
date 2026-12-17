@@ -467,14 +467,13 @@ function staffBadge(account,list){
 }
 function staffPresenceDot(s,unavailable=false){
  const online=!unavailable&&s.status==='approved'&&s.online===1;
- const label=unavailable?'Activity status unavailable':online?'Online · recently active':'Offline · no recent check-in';
- return '<span class="staff-presence'+(online?' online':'')+'" role="img" aria-label="'+label+'" title="'+label+'"></span>';
+ return online?'<span class="staff-presence online" role="img" aria-label="Online · recently active" title="Online · recently active"></span>':'';
 }
 function staffPanel(){
  if(signedAccount?.role!=='HOD')return '';
  const pending=staffBadge(signedAccount,staffList).count;
  const groups=[['Pending approval','pending'],['Approved staff','approved'],['Revoked accounts','revoked'],['Removed users · history only','removed']];
- return `<div class="staff-panel"><div class="row space staff-panel-top"><strong>${staffLoaded?pending+' pending approval':'Checking accounts…'}</strong><button type="button" onclick="loadStaff(true)">Refresh</button></div><div class="staff-presence-legend"><span><i class="staff-presence online" aria-hidden="true"></i> Online</span><span><i class="staff-presence" aria-hidden="true"></i> Offline</span><small>Recent app activity · 2 min</small></div>${staffError?`<p class="error" role="alert">${esc(staffError)}</p>`:''}${groups.map(([label,status])=>{const rows=staffList.filter(s=>s.status===status);return rows.length?`<h3>${label} · ${rows.length}</h3>${rows.map(s=>`<div class="staff-row"><button type="button" class="staff-profile-link" data-account="${esc(s.id)}" onclick="openStaffProfile(this.dataset.account)"><strong class="staff-presence-name">${esc(formatStaffName(s.name,s.role))}${s.username==='amansi'&&s.role==='Doctor'?' <span class="staff-developer-label">(Developer)</span>':''} ${staffPresenceDot(s,!!staffError)}</strong><small>${esc(s.username)} · ${esc(staffRoleLabel(s))}</small><small class="profile-hint">View work ›</small></button>${s.status==='removed'?'<small class="removed-label">Removed</small>':`<div class="staff-row-actions"><button type="button" data-account="${esc(s.id)}" onclick="staffAction(this.dataset.account,'${s.status==='approved'?'revoked':'approved'}')">${s.status==='approved'?'Revoke':'Approve'}</button><button type="button" class="remove-user" data-account="${esc(s.id)}" onclick="staffAction(this.dataset.account,'removed')">Remove</button></div>`}</div>`).join('')}`:''}).join('')}${staffLoaded&&!staffList.length?'<p class="quiet">No staff accounts yet.</p>':''}</div>`;
+ return `<div class="staff-panel"><div class="row space staff-panel-top"><strong>${staffLoaded?pending+' pending approval':'Checking accounts…'}</strong><button type="button" onclick="loadStaff(true)">Refresh</button></div><div class="staff-presence-legend"><span><i class="staff-presence online" aria-hidden="true"></i> Online</span><small>Green dot: recent app activity · 2 min</small></div>${staffError?`<p class="error" role="alert">${esc(staffError)}</p>`:''}${groups.map(([label,status])=>{const rows=staffList.filter(s=>s.status===status);return rows.length?`<h3>${label} · ${rows.length}</h3>${rows.map(s=>`<div class="staff-row"><button type="button" class="staff-profile-link" data-account="${esc(s.id)}" onclick="openStaffProfile(this.dataset.account)"><strong class="staff-presence-name">${esc(formatStaffName(s.name,s.role))}${s.username==='amansi'&&s.role==='Doctor'?' <span class="staff-developer-label">(Developer)</span>':''} ${staffPresenceDot(s,!!staffError)}</strong><small>${esc(s.username)} · ${esc(staffRoleLabel(s))}</small><small class="profile-hint">View work ›</small></button>${s.status==='removed'?'<small class="removed-label">Removed</small>':`<div class="staff-row-actions"><button type="button" data-account="${esc(s.id)}" onclick="staffAction(this.dataset.account,'${s.status==='approved'?'revoked':'approved'}')">${s.status==='approved'?'Revoke':'Approve'}</button><button type="button" class="remove-user" data-account="${esc(s.id)}" onclick="staffAction(this.dataset.account,'removed')">Remove</button></div>`}</div>`).join('')}`:''}).join('')}${staffLoaded&&!staffList.length?'<p class="quiet">No staff accounts yet.</p>':''}</div>`;
 }
 function paintStaffAccounts(){
  paintDashboardPresence();
@@ -521,10 +520,11 @@ function rolePresenceState(label,list,loaded,error){
  const online=matches.some(s=>s.online===1);
  return {online,label:online?'At least one assigned staff member recently active':'No assigned staff recently active'};
 }
-function presenceDotHtml(state){return '<span class="staff-presence'+(state.online?' online':'')+'" role="img" aria-label="'+esc(state.label)+'" title="'+esc(state.label)+'"></span>'}
+function presenceDotHtml(state){return state.online?'<span class="staff-presence online" role="img" aria-label="'+esc(state.label)+'" title="'+esc(state.label)+'"></span>':''}
 function rolePresenceHtml(label){
  if(signedAccount?.role!=='HOD'||globalThis.AASHRAY_PREVIEW)return '';
- return '<button type="button" class="role-presence-action" data-presence-role="'+esc(label)+'" onclick="openStaffAccounts()" aria-label="'+esc(label)+' activity: open staff accounts">'+presenceDotHtml(rolePresenceState(label,staffList,staffLoaded,staffError))+'</button>';
+ const state=rolePresenceState(label,staffList,staffLoaded,staffError);
+ return '<button type="button" class="role-presence-action" data-presence-role="'+esc(label)+'" '+(state.online?'':'hidden ')+'onclick="openStaffAccounts()" aria-label="'+esc(label)+' activity: open staff accounts">'+presenceDotHtml(state)+'</button>';
 }
 function personalPresenceHtml(){
  const online=presenceVerifiedAt>0&&Date.now()-presenceVerifiedAt<120000;
@@ -532,7 +532,7 @@ function personalPresenceHtml(){
 }
 function paintDashboardPresence(){
  const personal=document.querySelector('#personal-presence');if(personal)personal.innerHTML=signedAccount?personalPresenceHtml():'';
- if(signedAccount?.role==='HOD')document.querySelectorAll('[data-presence-role]').forEach(el=>{el.innerHTML=presenceDotHtml(rolePresenceState(el.dataset.presenceRole,staffList,staffLoaded,staffError))});
+ if(signedAccount?.role==='HOD')document.querySelectorAll('[data-presence-role]').forEach(el=>{const state=rolePresenceState(el.dataset.presenceRole,staffList,staffLoaded,staffError);el.hidden=!state.online;el.innerHTML=presenceDotHtml(state)});
 }
 async function sendPresence(){
  if(!signedAccount||document.hidden||presenceBusy||globalThis.AASHRAY_PREVIEW)return;

@@ -14,3 +14,12 @@ test('dashboard presence separates assigned roles, excludes pending and unassign
  assert.match(js,/presenceVerifiedAt>0&&Date\.now\(\)-presenceVerifiedAt<120000/);
  assert.match(js,/data-presence-role/);assert.doesNotMatch(js,/dashboardPresenceHtml\(\)|count\+' online'/);
 });
+
+test('offline dashboard dots render no visible marker and update hidden state',()=>{
+ const prefix=js.slice(0,js.indexOf("document.querySelector('#settings-dialog').addEventListener"));
+ const ctx={location:{pathname:'/hod'},localStorage:{getItem:()=>null}};
+ assert.equal(runInNewContext(prefix+';presenceDotHtml({online:false,label:"Offline"})',ctx),'');
+ assert.match(runInNewContext(prefix+';presenceDotHtml({online:true,label:"Online"})',ctx),/staff-presence online/);
+ assert.match(js,/el\.hidden=!state\.online/);
+ assert.match(read('public/aashray.css'),/\.role-presence-action\[hidden\],#personal-presence:empty\{display:none\}/);
+});

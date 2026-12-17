@@ -248,3 +248,6 @@ V0.5.38 includes a local authenticated API integration regression for both couns
 
 ## V0.5.39 — online dots beside names
 Replaces the HOD online count capsule with individual care-team presence dots beside the progress labels. Green means at least one approved assigned member of that team has a recent authenticated heartbeat; grey means no recent check-in or no assigned member. Unassigned counsellors are not attributed to either area. The dots open the staff list, whose presence indicators now follow the names. All signed-in staff also see their own recent-check-in dot beside their header identity. Existing refresh intervals and access controls are unchanged.
+
+## V0.5.40 — green-only presence
+Show a green dot only for a verified recent check-in. Hide offline, unassigned and unavailable presence indicators completely in staff lists, care-team progress and the personal header. No presence policy or permission changes.
