@@ -452,3 +452,10 @@ button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 @media(max-width:480px){.header-line:has(#staff-shortcut:not([hidden])){flex-wrap:wrap;gap:6px}.header-line:has(#staff-shortcut:not([hidden])) .brand{flex:1 0 100%}.header-line:has(#staff-shortcut:not([hidden])) .header-actions{margin-left:auto}.inbox-tabs button{font-size:11px}}
 @media(prefers-reduced-motion:reduce){.inbox-tabs button:active{transform:none}}
 @media(forced-colors:active){.inbox-tabs button[aria-pressed=true]{border:2px solid Highlight}.inbox-new{color:Highlight}.inbox-message.unread{border:2px solid Highlight}}
+
+/* V0.5.42 — unread count floats above the icon, never occupies its grid cell */
+#inbox-button{position:relative;display:grid;place-items:center;overflow:visible;isolation:isolate}
+#inbox-button[hidden]{display:none}
+#inbox-button>svg{display:block;width:23px;height:23px;grid-area:1/1;flex-shrink:0}
+#inbox-count{position:absolute;top:-5px;right:-4px;z-index:2;display:flex;align-items:center;justify-content:center;width:max-content;min-width:17px;height:17px;padding:0 3px;border:1.5px solid #fff;border-radius:999px;background:#cf3445;color:#fff;font-size:10px;line-height:1;font-weight:750;white-space:nowrap;box-shadow:0 1px 3px #29374a30;pointer-events:none;box-sizing:border-box}
+#inbox-count[hidden]{display:none}

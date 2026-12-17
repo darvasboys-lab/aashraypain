@@ -254,3 +254,6 @@ Show a green dot only for a verified recent check-in. Hide offline, unassigned a
 
 ## V0.5.41 — internal staff inbox
 Apply migration 0014 after 0012 and 0013 before deploying. A header envelope opens Inbox, Sent and New message. Only approved signed-in staff can communicate with other approved staff, including HOD. Messages are scoped to sender/recipient; HOD has no automatic access to others' mailboxes. Recipients can mark read or reply, unread count polls every 15 seconds while visible, older messages paginate. Messages are plain text, limited to 1500 characters, stored in the AASHRAY D1 database, and cleared from client memory on sign-out. Sending is rate limited and retry-safe. No attachments, external delivery, push notifications, broadcast or patient-record linkage. Intended for non-sensitive staff coordination only, not urgent clinical communication. Existing PIN authentication is not MFA and messages are not end-to-end encrypted. No changes to PEWS or clinical records.
+
+## V0.5.42 — floating inbox count
+The unread badge floats above the upper-right corner of the 44px Inbox button. The envelope remains centered at 23px; the badge is absolutely positioned and does not consume layout space. Zero unread count remains hidden. Styling only.
