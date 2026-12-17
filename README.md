@@ -228,3 +228,6 @@ HOD staff profiles show each clinical staff member's arithmetic mean start-to-sa
 
 ## V0.5.33 — developer attribution
 Display (Developer) beside the existing amansi Doctor account in the staff list. No role, account or permission changes.
+
+## V0.5.34 — View work action
+The existing staff profile link now presents View work as a compact raised glass action with bold text, hover, pressed and keyboard-focus states. The original full-row profile button remains the only interactive control; no access or workflow changes.
