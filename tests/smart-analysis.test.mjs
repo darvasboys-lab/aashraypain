@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-const {buildSmartAnalysis}=new Function(source.slice(source.indexOf('/* HOD Smart Analysis'),source.indexOf('let analysisTab='))+';return {buildSmartAnalysis};')();
+const {buildSmartAnalysis,analysisPct,analysisPctLabel}=new Function(source.slice(source.indexOf('/* HOD Smart Analysis'),source.indexOf('let analysisTab='))+';return {buildSmartAnalysis,analysisPct,analysisPctLabel};')();
 const day='2026-12-17',prev='2026-12-16';
 const patient=(id,ward='PHO Ward',extra={})=>({id,name:id,ward,bed:id,admittedAt:'2026-12-14T12:00:00Z',...extra});
 const visit=(id,role,date,time,extra={})=>({id,role,day:date,end:date+'T'+time+':00Z',state:'Completed',staff:'Sample staff',accountId:role==='Doctor'?'d':'c',...extra});
@@ -35,4 +35,21 @@ test('separate staff with the same name and exclude non-completed visits from se
  const d=buildSmartAnalysis(p,r,[],day);
  assert.equal(d.people.length,2);assert.equal(d.people.reduce((n,g)=>n+g.seen,0),1);
  assert.equal(d.notCompleted,1);
+});
+
+test('coverage denominators are discipline-specific, deduplicated, and ward-filtered',()=>{
+ const p=[patient('A'),patient('B'),patient('C','OPD')];
+ const r=[visit('A','Doctor',day,'01:00'),visit('A','Doctor',day,'02:00'),visit('A','OT',day,'03:00'),visit('A','Counsellor',day,'04:00'),visit('B','Doctor',day,'05:00',{state:'Declined'}),visit('C','Counsellor',day,'06:00')];
+ const d=buildSmartAnalysis(p,r,[],day);
+ assert.deepEqual(d.byTeam.map(t=>[t.label,t.seen,t.eligible]),[['Doctor',1,3],['OPD Counsellor',1,1],['Ward Counsellor',1,2],['Occupational Therapist',1,3]]);
+ assert.deepEqual([d.workDone,d.workEligible,d.allDisciplinesDone],[4,9,1]);
+ assert.equal(analysisPct(d.workDone,d.workEligible),44);
+ const o=buildSmartAnalysis(p,r,[],day,'OPD');
+ assert.equal(o.byTeam.find(t=>t.label==='Ward Counsellor').eligible,0);
+ assert.deepEqual([o.workDone,o.workEligible],[1,3]);
+ assert.equal(analysisPctLabel(0,0),'—');
+ assert.equal(analysisPctLabel(0,3),'0%');
+ assert.equal(analysisPctLabel(3,3),'100%');
+ const empty=buildSmartAnalysis([],[],[],day);
+ assert.equal(analysisPct(empty.workDone,empty.workEligible),null);
 });
