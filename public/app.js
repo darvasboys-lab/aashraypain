@@ -586,7 +586,7 @@ async function loadStaff(force=false){
 async function staffAction(accountId,status){if(signedAccount?.role!=='HOD')return;const s=staffList.find(x=>x.id===accountId);if(!s||s.status==='removed')return;const prompt=status==='removed'?'Remove '+s.name+'? Their access will end immediately. Past assessments and audit history will be preserved. This cannot be undone from the app.':(status==='approved'?'Approve ':'Revoke ')+s.name+'?';if(!confirm(prompt))return;try{await api('auth/staff-action',{id:s.id,status});await loadStaff(true)}catch(e){alert(e.message)}}
 
 // Private staff inbox: state is held in memory and cleared at sign-out.
-let mailbox='inbox',mailUnread=0,mailPollBusy=false,mailEpoch=0,mailViewRequest=0,mailContacts=[],mailItems=[],mailOffset=0,mailMore=false,mailSending=false,mailDraft=null;
+let mailbox='inbox',mailUnread=0,mailPollBusy=false,mailEpoch=0,mailViewRequest=0,mailContacts=[],mailItems=[],mailOffset=0,mailMore=false,mailSending=false,mailDraft=null,mailRecipient='',mailContactRequest=0,mailPresenceKnown=false;
 function inboxEnabled(){return !!signedAccount&&!globalThis.AASHRAY_PREVIEW}
 function paintInboxBadge(){
  const b=document.querySelector('#inbox-button'),n=document.querySelector('#inbox-count');if(!b||!n)return;
@@ -594,10 +594,10 @@ function paintInboxBadge(){
  b.setAttribute('aria-label',mailUnread?'Inbox, '+mailUnread+' unread messages':'Inbox');b.title=mailUnread?'Inbox · '+mailUnread+' unread':'Inbox';
 }
 function resetInbox(){
- mailEpoch++;mailViewRequest++;mailPollBusy=false;mailSending=false;mailUnread=0;mailContacts=[];mailItems=[];mailOffset=0;mailMore=false;mailDraft=null;mailbox='inbox';
+ mailEpoch++;mailViewRequest++;mailContactRequest++;mailRecipient='';mailPresenceKnown=false;mailPollBusy=false;mailSending=false;mailUnread=0;mailContacts=[];mailItems=[];mailOffset=0;mailMore=false;mailDraft=null;mailbox='inbox';
  const d=document.querySelector('#inbox-dialog');if(d?.open)d.close();
- const form=document.querySelector('#inbox-compose');if(form){form.reset();form.hidden=true;form.querySelector('button[type=submit]').disabled=false;const sel=form.querySelector('select');if(sel)sel.textContent=''}
- for(const id of ['inbox-content','inbox-error']){const el=document.getElementById(id);if(el)el.textContent=''}
+ const form=document.querySelector('#inbox-compose');if(form){form.reset();form.hidden=true;form.querySelector('button[type=submit]').disabled=false;const list=document.querySelector('#message-recipients');if(list)list.textContent=''}
+ for(const id of ['inbox-content','inbox-error','inbox-online-count']){const el=document.getElementById(id);if(el)el.textContent=''}
  paintInboxBadge();
 }
 async function pollInbox(){
@@ -610,11 +610,11 @@ function paintMailboxTabs(){for(const box of ['inbox','sent','compose'])document
 function openInbox(){
  if(!inboxEnabled())return;
  const d=document.querySelector('#inbox-dialog');if(!d.open)d.showModal();
- selectMailbox('inbox');pollInbox();
+ selectMailbox('inbox');pollInbox();refreshMessageContacts();
 }
 function closeInbox(){
  if(mailSending)return;
- const d=document.querySelector('#inbox-dialog');if(d.open)d.close();mailViewRequest++;
+ const d=document.querySelector('#inbox-dialog');if(d.open)d.close();mailViewRequest++;mailContactRequest++;
 }
 function messagePerson(name,r,scope){return formatStaffName(name,r)+' · '+staffRoleLabel({role:r,counsellorScope:scope})}
 function messageTime(t){const d=new Date(t);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:true}).format(d)+' IST':''}
@@ -643,19 +643,50 @@ async function markMessageRead(id){
  const epoch=mailEpoch;
  try{await api('auth/messages/read',{id});if(epoch!==mailEpoch)return;mailItems=mailItems.map(m=>m.id===id?{...m,readAt:new Date().toISOString()}:m);if(mailbox==='inbox')renderMailbox();pollInbox()}catch(e){if(epoch===mailEpoch)inboxError(e.message)}
 }
+function paintMessagePresence(data=null){
+ const el=document.querySelector('#inbox-online-count');if(!el)return;
+ mailPresenceKnown=!!data&&Number.isInteger(data.onlineCount)&&data.onlineCount>=0;
+ el.textContent=mailPresenceKnown?data.onlineCount+' online'+(data.selfOnline===true?' · incl. you':''):'Online status unavailable';
+ el.classList.toggle('has-online',mailPresenceKnown&&data.onlineCount>0);
+}
+function paintMessageRecipients(){
+ const list=document.querySelector('#message-recipients'),form=document.querySelector('#inbox-compose');
+ if(!list||!form||mailbox!=='compose')return;
+ const focused=document.activeElement?.matches('#message-recipients input')?document.activeElement.value:null;
+ if(!mailContacts.some(p=>p.id===mailRecipient))mailRecipient='';
+ list.innerHTML=mailContacts.length?mailContacts.map(p=>'<label class="message-contact"><input type="radio" name="message-recipient" value="'+esc(p.id)+'" '+(p.id===mailRecipient?'checked':'')+' onchange="chooseMessageRecipient(this.value)"><span class="message-contact-detail"><strong>'+esc(formatStaffName(p.name,p.role))+(mailPresenceKnown&&p.online===true?' <span class="staff-presence online" role="img" aria-label="Online" title="Recent app activity"></span>':'')+'</strong><small>'+esc(staffRoleLabel(p))+'</small></span></label>').join(''):'<p class="quiet">No other approved staff accounts are available.</p>';
+ form.querySelector('button[type=submit]').disabled=mailSending||!mailRecipient;
+ if(focused)Array.from(list.querySelectorAll('input')).find(el=>el.value===focused)?.focus({preventScroll:true});
+}
+function chooseMessageRecipient(id){
+ if(mailSending||!mailContacts.some(p=>p.id===id))return;
+ mailRecipient=id;
+ document.querySelector('#inbox-compose button[type=submit]').disabled=false;
+ inboxError();
+}
+function applyMessageContacts(data){
+ const wasKnown=mailPresenceKnown,old=JSON.stringify(mailContacts);
+ mailContacts=Array.isArray(data.contacts)?data.contacts:[];
+ paintMessagePresence(data);
+ if(mailbox==='compose'&&(old!==JSON.stringify(mailContacts)||wasKnown!==mailPresenceKnown))paintMessageRecipients();
+}
+async function refreshMessageContacts(){
+ if(!inboxEnabled()||document.hidden||mailSending||!document.querySelector('#inbox-dialog').open||(mailbox==='compose'&&document.querySelector('#inbox-compose').hidden))return;
+ const epoch=mailEpoch,request=++mailContactRequest;
+ try{const d=await api('auth/messages/contacts',{});if(epoch===mailEpoch&&request===mailContactRequest&&document.querySelector('#inbox-dialog').open&&!mailSending)applyMessageContacts(d)}
+ catch{if(epoch===mailEpoch&&request===mailContactRequest&&document.querySelector('#inbox-dialog').open&&!mailSending){paintMessagePresence();if(mailbox==='compose')paintMessageRecipients()}}
+}
 async function composeMessage(to=''){
  if(!inboxEnabled()||mailSending)return;
- mailbox='compose';const epoch=mailEpoch,request=++mailViewRequest;paintMailboxTabs();inboxError();
- const form=document.querySelector('#inbox-compose'),select=document.querySelector('#message-recipient');
- form.reset();mailDraft=null;mailContacts=[];form.hidden=true;document.querySelector('#inbox-content').textContent='Loading staff…';
+ mailbox='compose';mailContactRequest++;const epoch=mailEpoch,request=++mailViewRequest;paintMailboxTabs();inboxError();
+ const form=document.querySelector('#inbox-compose');
+ form.reset();mailDraft=null;mailRecipient='';mailContacts=[];form.hidden=true;document.querySelector('#inbox-content').textContent='Loading staff…';
  try{const d=await api('auth/messages/contacts',{});if(epoch!==mailEpoch||request!==mailViewRequest||mailbox!=='compose'||!document.querySelector('#inbox-dialog').open)return;
-  mailContacts=d.contacts;select.replaceChildren(new Option('Select approved staff',''));
-  for(const p of mailContacts)select.add(new Option(messagePerson(p.name,p.role,p.counsellorScope),p.id));
+  mailContacts=Array.isArray(d.contacts)?d.contacts:[];paintMessagePresence(d);
   document.querySelector('#inbox-content').textContent='';form.hidden=false;
-  if(to&&mailContacts.some(p=>p.id===to))select.value=to;
+  if(to&&mailContacts.some(p=>p.id===to))mailRecipient=to;
   else if(to)inboxError('This sender is no longer available for replies.');
-  if(!mailContacts.length)inboxError('No other approved staff accounts are available.');
-  form.querySelector('button[type=submit]').disabled=!mailContacts.length;
+  paintMessageRecipients();
  }catch(e){if(epoch===mailEpoch&&request===mailViewRequest){document.querySelector('#inbox-content').textContent='';inboxError(e.message)}}
 }
 async function replyMessage(id){
@@ -666,15 +697,15 @@ async function replyMessage(id){
 }
 async function sendMessage(event){
  event.preventDefault();if(!inboxEnabled()||mailbox!=='compose'||mailSending)return;
- const form=event.currentTarget,to=document.querySelector('#message-recipient').value,body=document.querySelector('#message-body').value.trim(),btn=form.querySelector('button[type=submit]');
+ const form=event.currentTarget,to=mailRecipient,body=document.querySelector('#message-body').value.trim(),btn=form.querySelector('button[type=submit]');
  if(!mailContacts.some(p=>p.id===to)||!body||body.length>1500){inboxError('Choose an approved recipient and enter a message.');return}
  if(!mailDraft||mailDraft.to!==to||mailDraft.body!==body)mailDraft={to,body,id:crypto.randomUUID()};
  const epoch=mailEpoch;mailSending=true;btn.disabled=true;inboxError();
  try{await api('auth/messages/send',{recipientId:to,body,requestId:mailDraft.id});if(epoch!==mailEpoch)return;mailDraft=null;form.reset();mailSending=false;btn.disabled=false;await selectMailbox('sent');pollInbox()}
  catch(e){if(epoch===mailEpoch)inboxError(e.message)}
- finally{if(epoch===mailEpoch){mailSending=false;btn.disabled=false}}
+ finally{if(epoch===mailEpoch){mailSending=false;btn.disabled=!mailRecipient}}
 }
 
-document.querySelector('#inbox-dialog').addEventListener('cancel',e=>{if(mailSending)e.preventDefault();else mailViewRequest++});
+document.querySelector('#inbox-dialog').addEventListener('cancel',e=>{if(mailSending)e.preventDefault();else {mailViewRequest++;mailContactRequest++}});
 document.querySelector('#settings-dialog').addEventListener('cancel',e=>{if(firstSetup)e.preventDefault()});
-(async()=>{authReady=true;try{specialistModule=globalThis.AASHRAY_SPECIALIST||(await import('/specialist.mjs?v=051')).specialist}catch(e){document.querySelector('#app').textContent='Unable to load assessment modules. Refresh the page.';return}if(globalThis.AASHRAY_PREVIEW){role='Doctor';signedAccount=globalThis.AASHRAY_PREVIEW.account(role);document.querySelector('.account-settings').hidden=false;await load();render();paintReview();paintStaffAccounts();return}try{const d=await api('auth/session',{});if(d.account){lastRenew=Date.now();await enterAccount(d.account)}else showLogin()}catch(e){showLogin(e.message)}setInterval(refreshShared,12000);setInterval(fetchReview,12000);setInterval(loadStaff,12000);window.addEventListener('focus',()=>loadStaff());document.addEventListener('visibilitychange',()=>loadStaff());document.addEventListener('visibilitychange',refreshShared);window.addEventListener('focus',refreshShared);document.addEventListener('visibilitychange',()=>fetchReview());window.addEventListener('focus',()=>fetchReview());setInterval(renewSession,60000);window.addEventListener('focus',renewSession);document.addEventListener('visibilitychange',renewSession);setInterval(sendPresence,45000);window.addEventListener('focus',sendPresence);document.addEventListener('visibilitychange',sendPresence);setInterval(pollInbox,15000);window.addEventListener('focus',pollInbox);document.addEventListener('visibilitychange',pollInbox)})();
+(async()=>{authReady=true;try{specialistModule=globalThis.AASHRAY_SPECIALIST||(await import('/specialist.mjs?v=051')).specialist}catch(e){document.querySelector('#app').textContent='Unable to load assessment modules. Refresh the page.';return}if(globalThis.AASHRAY_PREVIEW){role='Doctor';signedAccount=globalThis.AASHRAY_PREVIEW.account(role);document.querySelector('.account-settings').hidden=false;await load();render();paintReview();paintStaffAccounts();return}try{const d=await api('auth/session',{});if(d.account){lastRenew=Date.now();await enterAccount(d.account)}else showLogin()}catch(e){showLogin(e.message)}setInterval(refreshShared,12000);setInterval(fetchReview,12000);setInterval(loadStaff,12000);window.addEventListener('focus',()=>loadStaff());document.addEventListener('visibilitychange',()=>loadStaff());document.addEventListener('visibilitychange',refreshShared);window.addEventListener('focus',refreshShared);document.addEventListener('visibilitychange',()=>fetchReview());window.addEventListener('focus',()=>fetchReview());setInterval(renewSession,60000);window.addEventListener('focus',renewSession);document.addEventListener('visibilitychange',renewSession);setInterval(sendPresence,45000);window.addEventListener('focus',sendPresence);document.addEventListener('visibilitychange',sendPresence);setInterval(pollInbox,15000);setInterval(refreshMessageContacts,15000);window.addEventListener('focus',refreshMessageContacts);document.addEventListener('visibilitychange',refreshMessageContacts);window.addEventListener('focus',pollInbox);document.addEventListener('visibilitychange',pollInbox)})();
