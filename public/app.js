@@ -347,13 +347,26 @@ function profileVisitTiming(v){
  return '<p class="profile-visit-timing">'+esc(when)+' IST</p>';
 }
 
-function visitThread(rows,showPatient=false){
+// Compare completed visit documentation durations only with the staff member's own recorded mean.
+function profileTimingBaseline(summary){
+ const count=summary?.timedCompleted,average=summary?.averageSeconds;
+ return {count:Number.isInteger(count)&&count>=0?count:0,average:Number.isFinite(average)&&average>=0?average:null};
+}
+function isMinimalVisit(v,baseline){
+ const elapsed=visitElapsedSeconds(v);
+ return v.state==='Completed'&&elapsed!==null&&baseline?.count>=5&&Number.isFinite(baseline.average)&&baseline.average>0&&elapsed<baseline.average/2;
+}
+function profileAverageHtml(baseline){
+ const {count,average}=baseline;
+ return '<div class="profile-average"><small>Avg. time / visit</small><strong>'+esc(average===null?'—':durationText(Math.round(average)))+'</strong><small>'+count+' completed '+(count===1?'visit':'visits')+'</small></div>';
+}
+function visitThread(rows,showPatient=false,baseline=null){
  if(!rows.length)return '<p class="quiet">No visits recorded yet.</p>';
  return '<ol class="visit-thread" aria-label="Visit history, latest first">'+newestVisits(rows).map((v,i)=>{
   const pain=recordedPain(v),tone=pain?.tone||'pending',date=summaryDay(visitTime(v))||summaryDay(v.day)||'Date not recorded';
   const elapsed=visitElapsedSeconds(v);
   const staff=(v.staff||'').replace(/ \(self-reported demo [^)]+\)$/,'');
-  return `<li class="thread-item thread-${tone}"><div class="thread-date">${esc(date)}${i===0?' · Latest':''}</div><article class="thread-card"><div class="thread-head"><div><strong>${esc(roleNames[v.role]||v.role)}</strong>${staff?`<small>${esc(formatStaffName(staff,v.role))}</small>`:''}${showPatient?`<small class="profile-patient-name">${esc(v.name)}</small><small class="profile-visit-meta">${esc(wardName(v.ward))} · Bed ${esc(v.bed)} · <span class="profile-duration-text">Duration: ${esc(profileVisitDuration(v))}</span></small>`:''}</div><span class="thread-state">${esc(v.state||'Unfinished')}</span></div>${pain?`<div class="thread-score"><strong>${pain.label}</strong><span>${scaleLabel(v.scale)}<small>${esc(painCategory(v.score))}</small></span></div>`:''}${showPatient?profileVisitTiming(v):`<p class="thread-time">${v.start?datefmt(v.start)+' IST':'Start not recorded'}${v.end?' – '+datefmt(v.end)+' IST':''}${Number.isFinite(elapsed)&&elapsed>=0?' · '+elapsed+' s':''}</p>`}${v.notes?`<p class="thread-note"><strong>Findings:</strong> ${esc(v.notes)}</p>`:''}${v.plan?`<p class="thread-note"><strong>Plan:</strong> ${esc(v.plan)}</p>`:''}</article></li>`;
+  return `<li class="thread-item thread-${tone}"><div class="thread-date">${esc(date)}${i===0?' · Latest':''}</div><article class="thread-card"><div class="thread-head"><div><strong>${esc(roleNames[v.role]||v.role)}</strong>${staff?`<small>${esc(formatStaffName(staff,v.role))}</small>`:''}${showPatient?`<small class="profile-patient-name">${esc(v.name)}</small><small class="profile-visit-meta">${esc(wardName(v.ward))} · Bed ${esc(v.bed)} · <span class="profile-duration-text${isMinimalVisit(v,baseline)?' minimal-duration':''}">Duration: ${esc(profileVisitDuration(v))}${isMinimalVisit(v,baseline)?' · Minimal time':''}</span></small>`:''}</div><span class="thread-state">${esc(v.state||'Unfinished')}</span></div>${pain?`<div class="thread-score"><strong>${pain.label}</strong><span>${scaleLabel(v.scale)}<small>${esc(painCategory(v.score))}</small></span></div>`:''}${showPatient?profileVisitTiming(v):`<p class="thread-time">${v.start?datefmt(v.start)+' IST':'Start not recorded'}${v.end?' – '+datefmt(v.end)+' IST':''}${Number.isFinite(elapsed)&&elapsed>=0?' · '+elapsed+' s':''}</p>`}${v.notes?`<p class="thread-note"><strong>Findings:</strong> ${esc(v.notes)}</p>`:''}${v.plan?`<p class="thread-note"><strong>Plan:</strong> ${esc(v.plan)}</p>`:''}</article></li>`;
  }).join('')+'</ol>';
 }
 function clinicalDate(value){
@@ -463,8 +476,8 @@ function closeStaffAccounts(){const d=document.querySelector('#staff-accounts-di
 
 let profileRequest=0;
 function staffProfileHtml(d){
- const p=d.profile,s=d.summary;
- return `<div class="staff-profile-head"><h3>${esc(formatStaffName(p.name,p.role))}</h3><small>${esc(p.username)} · ${esc(roleNames[p.role])} · ${esc(p.status)}</small><p class="quiet">Read-only supervision · ${esc(summaryDay(d.day))}</p></div><div class="profile-stats"><div><strong>${s.completed}</strong><small>Visits today</small></div><div><strong>${s.patients}</strong><small>Patients today</small></div><div><strong>${s.visits}</strong><small>Total visits started</small></div></div><h3>Visit history</h3><p class="quiet">Latest 100 visits · recorded duration from assessment start to save. This may differ from actual bedside contact time.</p>${visitThread(d.visits,true)}<h3>Patient registrations · ${s.registrations}</h3>${d.registrations.length?d.registrations.map(r=>`<div class="profile-registration"><strong>${esc(r.name)}</strong><small>${esc(wardName(r.ward))} · ${esc(r.bed)} · ${esc(summaryDay(r.time))} · ${datefmt(r.time)} IST</small></div>`).join(''):'<p class="quiet">No registrations yet.</p>'}<p class="quiet">Older self-reported records are not automatically attributed to this account.</p>`;
+ const p=d.profile,s=d.summary,baseline=profileTimingBaseline(s);
+ return `<div class="staff-profile-head"><div class="staff-profile-identity"><h3>${esc(formatStaffName(p.name,p.role))}</h3><small>${esc(p.username)} · ${esc(roleNames[p.role])} · ${esc(p.status)}</small><p class="quiet">Read-only supervision · ${esc(summaryDay(d.day))}</p></div>${profileAverageHtml(baseline)}</div><div class="profile-stats"><div><strong>${s.completed}</strong><small>Visits today</small></div><div><strong>${s.patients}</strong><small>Patients today</small></div><div><strong>${s.visits}</strong><small>Total visits started</small></div></div><h3>Visit history</h3><p class="quiet">Latest 100 visits · average uses all valid completed visits retained for this staff account. Each completed assessment counts once, including reassessments. ${baseline.count>=5?'Minimal time: less than half the personal average.':'Minimal-time highlights begin after five valid completed visits.'} Recorded start-to-save time may differ from actual bedside contact time; a short visit alone does not establish poor care.</p>${visitThread(d.visits,true,baseline)}<h3>Patient registrations · ${s.registrations}</h3>${d.registrations.length?d.registrations.map(r=>`<div class="profile-registration"><strong>${esc(r.name)}</strong><small>${esc(wardName(r.ward))} · ${esc(r.bed)} · ${esc(summaryDay(r.time))} · ${datefmt(r.time)} IST</small></div>`).join(''):'<p class="quiet">No registrations yet.</p>'}<p class="quiet">Older self-reported records are not automatically attributed to this account.</p>`;
 }
 async function openStaffProfile(accountId){
  if(signedAccount?.role!=='HOD')return;

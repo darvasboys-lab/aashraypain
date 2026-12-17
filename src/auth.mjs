@@ -80,8 +80,9 @@ export async function authRoute(req,env,path,b,account){
   const registrations=await env.DB.prepare("SELECT r.registered_at AS time,a.ward,a.bed,p.name FROM admission_registration r JOIN admissions a ON a.id=r.admission_id JOIN patients p ON p.id=a.patient_id WHERE r.staff_account_id=? ORDER BY r.registered_at DESC LIMIT 100").bind(target.id).all();
   const summary=await env.DB.prepare("SELECT COUNT(*) AS completed,COUNT(DISTINCT admission_id) AS patients FROM visits WHERE staff_account_id=? AND day=? AND state='Completed'").bind(target.id,day).first();
   const totals=await env.DB.prepare("SELECT COUNT(*) AS visits FROM visits WHERE staff_account_id=?").bind(target.id).first();
+  const timing=await env.DB.prepare("SELECT COUNT(*) AS timedCompleted,AVG(ROUND((julianday(ended_at)-julianday(started_at))*86400)) AS averageSeconds FROM visits WHERE staff_account_id=? AND state='Completed' AND julianday(started_at) IS NOT NULL AND julianday(ended_at) IS NOT NULL AND julianday(ended_at)>=julianday(started_at)").bind(target.id).first();
   const regTotal=await env.DB.prepare("SELECT COUNT(*) AS registrations FROM admission_registration WHERE staff_account_id=?").bind(target.id).first();
-  return response({profile:target,day,summary:{...summary,...totals,...regTotal},visits:visits.results,registrations:registrations.results});
+  return response({profile:target,day,summary:{...summary,...totals,...regTotal,...timing},visits:visits.results,registrations:registrations.results});
  }
  if(path==='staff-action'){
   if(account.role!=='HOD')return response({error:'HOD only'},403);
