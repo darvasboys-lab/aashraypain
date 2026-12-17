@@ -13,7 +13,7 @@ export default {async fetch(req,env){
  else if(!['localhost','127.0.0.1','[::1]'].includes(url.hostname))return json({error:'Local fictional prototype only'},403);
  const legacy=!hosted&&env.TEST_LEGACY_API==='1';
  if(!url.pathname.startsWith('/api/')){
-  const rolePages=['/doctor','/counsellor','/opd-counsellor','/ward-counsellor','/ot','/hod'];
+  const rolePages=['/doctor','/counsellor','/opd-counsellor','/ward-counsellor','/ot','/hod','/resident'];
   const path=url.pathname.replace(/\/$/,'');
   const pageUrl=new URL(req.url);
   if(rolePages.includes(path))pageUrl.pathname='/';
@@ -34,14 +34,16 @@ export default {async fetch(req,env){
   return await authRoute(req,env,path,JSON.parse(raw),account);
  }
  if(!legacy&&!account)return json({error:'Sign in required'},401);
+ // Default-deny every clinical/admin route for Resident, including future routes.
+ if(account?.role==='Resident'&&!(url.pathname==='/api/data'&&req.method==='GET'))return json({error:'Resident access is read-only'},403);
  if(url.pathname==='/api/data'&&req.method==='GET'){
   const patients=await env.DB.prepare('SELECT a.id,p.name,p.months,p.sex,p.cr_last4 AS crLast4,a.ward,a.bed,a.admitted_at AS admittedAt,a.discharged_at AS dischargedAt FROM admissions a JOIN patients p ON p.id=a.patient_id LEFT JOIN ward_catalog w ON w.name=a.ward LEFT JOIN ward_beds b ON b.ward=a.ward AND b.bed=a.bed WHERE a.discharged_at IS NULL ORDER BY CASE WHEN w.name=\'OPD\' THEN 0 ELSE 1 END,w.display_order,b.sort_index,a.id').all();
   const rows=await env.DB.prepare('SELECT admission_id AS id,day,role,score,scale,items,notes,plan,started_at AS start,ended_at AS end,state,staff_id AS staff FROM visits WHERE ended_at IS NOT NULL ORDER BY ended_at,id').all();
   const wards=await env.DB.prepare('SELECT name,display_name,bed_count,display_order FROM ward_catalog ORDER BY CASE WHEN name=\'OPD\' THEN 0 ELSE 1 END,display_order').all();
   const beds=await env.DB.prepare('SELECT b.ward,b.bed,b.cubicle,b.sort_index FROM ward_beds b JOIN ward_catalog w ON w.name=b.ward ORDER BY CASE WHEN w.name=\'OPD\' THEN 0 ELSE 1 END,w.display_order,b.sort_index').all();
-  const visible=legacy||account.role==='HOD'?rows.results:rows.results.filter(r=>r.role===account.role||r.role==='Doctor').map(r=>r.role===account.role?r:{id:r.id,day:r.day,role:r.role,score:r.score,scale:r.scale,state:r.state,staff:'',notes:'',plan:''});
+  const visible=account?.role==='Resident'?rows.results.filter(r=>r.role==='Doctor').map(r=>({id:r.id,day:r.day,role:r.role,score:r.score,scale:r.scale,state:r.state,end:r.end})):legacy||account.role==='HOD'?rows.results:rows.results.filter(r=>r.role===account.role||r.role==='Doctor').map(r=>r.role===account.role?r:{id:r.id,day:r.day,role:r.role,score:r.score,scale:r.scale,state:r.state,staff:'',notes:'',plan:''});
   const archivedPatients=!legacy&&['Doctor','HOD'].includes(account.role)?(await env.DB.prepare("SELECT a.id,p.name,p.months,p.sex,p.cr_last4 AS crLast4,a.ward,a.bed,a.admitted_at AS admittedAt,a.discharged_at AS dischargedAt FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.discharged_at IS NOT NULL ORDER BY a.discharged_at DESC,a.id").all()).results:[];
-  const scopedPatients=patients.results.filter(p=>wardAllowed(account,p.ward));
+  const scopedPatients=patients.results.filter(p=>wardAllowed(account,p.ward)).map(p=>account?.role==='Resident'?{id:p.id,name:p.name,ward:p.ward,bed:p.bed,months:p.months,sex:p.sex}:p);
   const allowedIds=new Set([...scopedPatients,...archivedPatients].map(p=>p.id));
   return json({patients:scopedPatients,archivedPatients,records:visible.filter(r=>allowedIds.has(r.id)),wards:wards.results.filter(v=>wardAllowed(account,v.name)),beds:beds.results.filter(v=>wardAllowed(account,v.ward)),day:istDay(Date.now())});
  }
