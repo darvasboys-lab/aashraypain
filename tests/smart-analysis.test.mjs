@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-const {buildSmartAnalysis,analysisPct,analysisPctLabel,analysisSelectedDay}=new Function(source.slice(source.indexOf('/* HOD Smart Analysis'),source.indexOf('let analysisTab='))+';return {buildSmartAnalysis,analysisPct,analysisPctLabel,analysisSelectedDay};')();
+const {buildSmartAnalysis,analysisPct,analysisPctLabel,analysisSelectedDay,selectAnalysisChildren,isDeveloperAccount,developerLast}=new Function(source.slice(source.indexOf('/* HOD Smart Analysis'),source.indexOf('let analysisTab='))+';return {buildSmartAnalysis,analysisPct,analysisPctLabel,analysisSelectedDay,selectAnalysisChildren,isDeveloperAccount,developerLast};')();
 const day='2026-12-17',prev='2026-12-16';
 const patient=(id,ward='PHO Ward',extra={})=>({id,name:id,ward,bed:id,admittedAt:'2026-12-14T12:00:00Z',...extra});
 const visit=(id,role,date,time,extra={})=>({id,role,day:date,end:date+'T'+time+':00Z',state:'Completed',staff:'Sample staff',accountId:role==='Doctor'?'d':'c',...extra});
@@ -66,4 +66,22 @@ test('yesterday uses the historical cohort and ignores later assessments and cur
  assert.equal(analysisSelectedDay('2027-01-01','yesterday'),'2026-12-31');
  assert.equal(analysisSelectedDay('2028-03-01','yesterday'),'2028-02-29');
  assert.equal(analysisSelectedDay(day,'today'),day);
+});
+
+test('designated developer stays last regardless of clinical role or name and is shown on both dates',()=>{
+ const staff=[{id:'dev',username:'amansi',name:'AMAN',role:'Doctor',status:'approved'},{id:'doc',username:'other',name:'Dr. Aman Singh',role:'Doctor',status:'approved'},{id:'ot',name:'OT',role:'OT',status:'approved'}];
+ const d=buildSmartAnalysis([patient('A')],[],staff,day);
+ assert.equal(d.people.at(-1).name,'Dr. Aman Singh');assert.equal(d.people.at(-1).developer,true);
+ assert.equal(d.people.filter(g=>g.developer).length,1);
+ assert.equal(buildSmartAnalysis([],[],staff,prev,'All wards',false).people.at(-1).developer,true);
+ assert.equal(isDeveloperAccount(staff[1]),false);
+ assert.equal(staff.slice().sort(developerLast).at(-1).id,'dev');
+ const recorded=buildSmartAnalysis([patient('A')],[visit('A','Doctor',day,'01:00',{accountId:'dev',scale:'NRS',score:3})],staff,day);
+ assert.equal(recorded.people.at(-1).completed,1);assert.equal(recorded.completed,1);
+});
+test('pain improved filter includes partial relief and resolution, never unchanged or incomparable scores',()=>{
+ const p=['A','B','C','D','E','F'].map(id=>patient(id));
+ const r=[visit('A','Doctor',prev,'04:00',{scale:'NRS',score:8}),visit('A','Doctor',day,'04:00',{scale:'NRS',score:2}),visit('B','Doctor',prev,'04:00',{scale:'NRS',score:3}),visit('B','Doctor',day,'04:00',{scale:'NRS',score:0}),visit('C','Doctor',prev,'04:00',{scale:'NRS',score:0}),visit('C','Doctor',day,'04:00',{scale:'NRS',score:0}),visit('D','Doctor',prev,'04:00',{scale:'FLACC',score:8}),visit('D','Doctor',day,'04:00',{scale:'NRS',score:2}),visit('E','Doctor',day,'04:00',{scale:'NRS',score:0}),visit('F','Doctor',prev,'04:00',{scale:'NRS',score:2}),visit('F','Doctor',day,'04:00',{scale:'NRS',score:6})];
+ const d=buildSmartAnalysis(p,r,[],day);
+ assert.deepEqual(selectAnalysisChildren(d.children,'improved').map(c=>c.patient.id),['A','B']);
 });

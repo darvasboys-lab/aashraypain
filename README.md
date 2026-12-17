@@ -275,3 +275,6 @@ Adds overall daily patient–discipline assessment coverage, all-three-disciplin
 
 ## V0.5.52 — Today / Yesterday in Smart Analysis
 Date selector uses the server's IST day and recalculates all tabs from retained admissions and assessments on the selected date. Patients admitted later or discharged before the date are excluded. Later assessments do not influence historical outcomes. Yesterday lists recorded staff activity rather than assuming today's roster was on duty. Permanently deleted records cannot be reconstructed. Cleaner progress bars emphasize percentage, with counts below. No database migration.
+
+## V0.5.53 — Developer ordering and pain improvement
+The existing designated developer account is labelled Dr. Aman Singh (Developer) and displayed last in staff accounts, Smart Analysis and recipient lists. Developer-only presence does not indicate clinical Doctor availability. When no clinical work is recorded, the Smart Analysis row displays an app-development reference instead of zero performance metrics. Clinical records and permissions are unchanged. Child progress includes Pain improved / relieved for comparable same-scale reductions, with a zero score labelled relieved. Both dates supported. No migration.
