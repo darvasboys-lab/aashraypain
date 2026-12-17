@@ -88,7 +88,7 @@ function recordedPain(x){
  if(!['NIPS','FLACC','FPS-R','NRS'].includes(x.scale)||!Number.isInteger(n)||n<0||n>max||(x.scale==='FPS-R'&&n%2!==0))return null;
  return {tone:n===0?'none':n<=3?'mild':n<=6?'raised':'high',label:n+'/'+max};
 }
-let hodReviewData=null,hodReviewBusy=false,hodReviewError='',hodAckBusy=false;
+let hodReviewData=null,hodReviewBusy=false,hodReviewError='',hodAckBusy=false,hodReviewRevision=0;
 const pendingReviewPatterns=data=>(data?.alerts||[]).filter(g=>!g.acknowledgedAt);
 function reviewPanel(){
  if(signedAccount?.role!=='HOD')return '';
@@ -112,7 +112,7 @@ async function acknowledgeReview(){
  if(signedAccount?.role!=='HOD'||hodAckBusy||!hodReviewData)return;
  const snapshot=hodReviewData,keys=pendingReviewPatterns(snapshot).map(g=>g.patternKey);
  if(!keys.length||keys.some(k=>!k))return;
- const actor=signedAccount.id;hodAckBusy=true;paintReview();
+ const actor=signedAccount.id;hodAckBusy=true;hodReviewRevision++;paintReview();
  try{
   const data=await api('hod-review/ack',{day:snapshot.day,keys});
   if(signedAccount?.id!==actor)return;
@@ -126,9 +126,9 @@ async function acknowledgeReview(){
 }
 async function fetchReview(force=false){
  if(signedAccount?.role!=='HOD'||hodReviewBusy||hodAckBusy||(!force&&(document.hidden||document.querySelector('#settings-dialog').open)))return;
- const id=signedAccount.id;hodReviewBusy=true;
- try{const data=await api('hod-review',{});if(signedAccount?.id!==id||hodAckBusy)return;const changed=JSON.stringify(data)!==JSON.stringify(hodReviewData)||hodReviewError;hodReviewData=data;hodReviewError='';if(changed||force)paintReview()}
- catch(e){if(signedAccount?.id!==id||hodAckBusy)return;hodReviewData=null;hodReviewError=e.message;paintReview()}
+ const id=signedAccount.id,revision=hodReviewRevision;hodReviewBusy=true;
+ try{const data=await api('hod-review',{});if(signedAccount?.id!==id||hodAckBusy||revision!==hodReviewRevision)return;const changed=JSON.stringify(data)!==JSON.stringify(hodReviewData)||hodReviewError;hodReviewData=data;hodReviewError='';if(changed||force)paintReview()}
+ catch(e){if(signedAccount?.id!==id||hodAckBusy||revision!==hodReviewRevision)return;hodReviewData=null;hodReviewError=e.message;paintReview()}
  finally{hodReviewBusy=false}
 }
 function bedPain(id){
