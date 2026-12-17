@@ -263,3 +263,6 @@ Migration 0015 adds numbered beds 16–25 to Fourth Floor and updates its capaci
 
 ## V0.5.48 — HOD timing acknowledgement
 Apply migration 0016. Okay acknowledges the currently displayed timing patterns for the signed-in HOD, clears their red badge, and retains reviewed details for the current day. New short visits generate new pattern keys and can trigger the badge again. Clinical visits and detection thresholds are unchanged.
+
+## V0.5.49 — Resident read-only access
+Apply migration 0017 before deploying. Residents register on the common link or /resident using name, username and PIN, and await HOD approval. Approved Residents can view active patients' ward/bed, pain status, age/sex and Doctor pain history only; no CR numbers, notes, plans, archives, clinical writes, messaging or administration. Existing staff account constraints are preserved by storing Resident approval separately from the underlying always-pending legacy account; old Workers cannot authenticate residents. HOD can approve, revoke or remove them using the existing Staff accounts panel. Removed the requested legacy/review wording from timing alerts; detection is unchanged.
