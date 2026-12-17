@@ -257,3 +257,6 @@ Apply migration 0014 after 0012 and 0013 before deploying. A header envelope ope
 
 ## V0.5.42 — floating inbox count
 The unread badge floats above the upper-right corner of the 44px Inbox button. The envelope remains centered at 23px; the badge is absolutely positioned and does not consume layout space. Zero unread count remains hidden. Styling only.
+
+## V0.5.47 — Fourth Floor expansion
+Migration 0015 adds numbered beds 16–25 to Fourth Floor and updates its capacity to 25. Total inpatient beds become 81 (plus separate OPD slots). Existing patients, admissions, visits, staff accounts and other wards are untouched. Apply the migration to the existing AASHRAY staff database before deployment. Never rerun first-install provisioning or change PEWS.
