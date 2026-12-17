@@ -1,3 +1,4 @@
+import {dailySheets} from './daily-sheets.mjs';
 import {specialist} from '../public/specialist.mjs';
 import {painScore,roles,states,istDay,allowedScales} from './scoring.mjs';
 import {identifyReviewPatterns,REVIEW_SECONDS,REVIEW_COUNT} from './review.mjs';
@@ -5,7 +6,9 @@ import {getAccount,authRoute,wardAllowed} from './auth.mjs';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const json=(obj,status=200)=>Response.json(obj,{status,headers});
 const clean=(v,n)=>{if(typeof v!=='string'||v.length>n)throw Error('Invalid text');return v.trim()};
-export default {async fetch(req,env){
+export default {async scheduled(event,env){
+ await dailySheets(event,env);
+},async fetch(req,env){
  const url=new URL(req.url);
  // Public login shell; all patient APIs require approved staff sessions in hosted mode.
  const hosted=env.AASHRAY_HOSTED_DEMO==='1';
