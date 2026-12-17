@@ -237,3 +237,6 @@ Apply migration 0012 before deploying. Visible authenticated clients send a sess
 
 ## V0.5.36 — rectangular ward selector
 Dashboard and registration ward selectors now use a single rectangular glass surface with a 6px corner radius and vertical gradient. Native selection, raised bottom edge and press feedback are unchanged. No functional or database changes.
+
+## V0.5.37 — cylindrical ward selector
+Both native ward selectors now use a single continuous capsule silhouette, with matching rounded raised edge and no rectangular outer frame. Native dropdown, focus and press feedback remain unchanged. Styling only; no database or permission changes.
