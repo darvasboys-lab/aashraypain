@@ -313,9 +313,15 @@ function buildSmartAnalysis(allPatients,allRecords,staffAccounts,day,selectedWar
  const groups=new Map(),team=['Doctor','OPD Counsellor','Ward Counsellor','Occupational Therapist'];
  const area=(role,w)=>role==='Counsellor'?(w==='OPD'?'OPD Counsellor':'Ward Counsellor'):role==='OT'?'Occupational Therapist':role;
  const accounts=new Map(staffAccounts.map(a=>[a.id,a]));
- function groupFor(key,name,label,account){if(!groups.has(key))groups.set(key,{key,name:developerDisplayName(account,name),label,developer:isDeveloperAccount(account),visits:[]});return groups.get(key)}
+ function groupFor(key,name,label,account){
+  // Historical records may lack account IDs; recognize the exact developer display name for ordering only.
+  const normalized=String(name||'').toLowerCase().replace(/\(developer\)/g,'').replace(/^\s*dr\.?\s+/,'').trim().replace(/\s+/g,' ');
+  const developer=isDeveloperAccount(account)||(label==='Doctor'&&normalized==='aman singh');
+  if(!groups.has(key))groups.set(key,{key,name:developer?'Dr. Aman Singh':name,label,developer,visits:[]});
+  return groups.get(key);
+ }
  // Include approved staff even if no visit is documented today.
- for(const a of staffAccounts.filter(a=>a.status==='approved'&&['Doctor','Counsellor','OT'].includes(a.role)&&(includeCurrentRoster||isDeveloperAccount(a)))){
+ for(const a of staffAccounts.filter(a=>a.status==='approved'&&['Doctor','Counsellor','OT'].includes(a.role)&&(includeCurrentRoster||isDeveloperAccount(a)||String(a.name||'').toLowerCase().replace(/\(developer\)/g,'').replace(/^\s*dr\.?\s+/,'').trim().replace(/\s+/g,' ')==='aman singh'))){
   const areas=a.role==='Counsellor'?(a.counsellorScope==='OPD'?['OPD Counsellor']:a.counsellorScope==='Ward'?['Ward Counsellor']:['OPD Counsellor','Ward Counsellor']):[area(a.role,'')];
   for(const label of areas){
    if(selectedWard!=='All wards'&&((label==='OPD Counsellor'&&selectedWard!=='OPD')||(label==='Ward Counsellor'&&selectedWard==='OPD')))continue;
