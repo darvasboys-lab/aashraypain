@@ -1,7 +1,7 @@
 import {specialist} from '../public/specialist.mjs';
 import {painScore,roles,states,istDay,allowedScales} from './scoring.mjs';
 import {shortVisitReview,REVIEW_SECONDS,REVIEW_COUNT} from './review.mjs';
-import {getAccount,authRoute} from './auth.mjs';
+import {getAccount,authRoute,wardAllowed} from './auth.mjs';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const json=(obj,status=200)=>Response.json(obj,{status,headers});
 const clean=(v,n)=>{if(typeof v!=='string'||v.length>n)throw Error('Invalid text');return v.trim()};
@@ -13,7 +13,7 @@ export default {async fetch(req,env){
  else if(!['localhost','127.0.0.1','[::1]'].includes(url.hostname))return json({error:'Local fictional prototype only'},403);
  const legacy=!hosted&&env.TEST_LEGACY_API==='1';
  if(!url.pathname.startsWith('/api/')){
-  const rolePages=['/doctor','/counsellor','/ot','/hod'];
+  const rolePages=['/doctor','/counsellor','/opd-counsellor','/ward-counsellor','/ot','/hod'];
   const path=url.pathname.replace(/\/$/,'');
   const pageUrl=new URL(req.url);
   if(rolePages.includes(path))pageUrl.pathname='/';
@@ -41,8 +41,9 @@ export default {async fetch(req,env){
   const beds=await env.DB.prepare('SELECT b.ward,b.bed,b.cubicle,b.sort_index FROM ward_beds b JOIN ward_catalog w ON w.name=b.ward ORDER BY CASE WHEN w.name=\'OPD\' THEN 0 ELSE 1 END,w.display_order,b.sort_index').all();
   const visible=legacy||account.role==='HOD'?rows.results:rows.results.filter(r=>r.role===account.role||r.role==='Doctor').map(r=>r.role===account.role?r:{id:r.id,day:r.day,role:r.role,score:r.score,scale:r.scale,state:r.state,staff:'',notes:'',plan:''});
   const archivedPatients=!legacy&&['Doctor','HOD'].includes(account.role)?(await env.DB.prepare("SELECT a.id,p.name,p.months,p.sex,p.cr_last4 AS crLast4,a.ward,a.bed,a.admitted_at AS admittedAt,a.discharged_at AS dischargedAt FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.discharged_at IS NOT NULL ORDER BY a.discharged_at DESC,a.id").all()).results:[];
-  const allowedIds=new Set([...patients.results,...archivedPatients].map(p=>p.id));
-  return json({patients:patients.results,archivedPatients,records:visible.filter(r=>allowedIds.has(r.id)),wards:wards.results,beds:beds.results,day:istDay(Date.now())});
+  const scopedPatients=patients.results.filter(p=>wardAllowed(account,p.ward));
+  const allowedIds=new Set([...scopedPatients,...archivedPatients].map(p=>p.id));
+  return json({patients:scopedPatients,archivedPatients,records:visible.filter(r=>allowedIds.has(r.id)),wards:wards.results.filter(v=>wardAllowed(account,v.name)),beds:beds.results.filter(v=>wardAllowed(account,v.ward)),day:istDay(Date.now())});
  }
  if(req.method!=='POST')return json({error:'Not found'},404);
  const raw=await req.text();if(raw.length>16000)return json({error:'Request too large'},413);const b=JSON.parse(raw);
@@ -72,6 +73,7 @@ export default {async fetch(req,env){
  }
  if(url.pathname==='/api/opd/add-slot'){
   if(!account||!['Doctor','Counsellor','OT','HOD'].includes(account.role))return json({error:'Approved staff only'},403);
+  if(!wardAllowed(account,'OPD'))return json({error:'OPD access required'},403);
   // The capacity trigger also updates ward_catalog; D1 change metadata can
   // include that update. Confirm the actual inserted slot via RETURNING.
   if(!await env.DB.prepare("SELECT name FROM ward_catalog WHERE name='OPD'").first())return json({error:'OPD catalogue not initialized; apply database migrations'},409);
@@ -84,6 +86,7 @@ export default {async fetch(req,env){
   const name=clean(b.name,100).toUpperCase().replace(/\s+/g,' '),cr=clean(b.crLast4,4);
   const staffName=clean(b.staffName,100),designation=clean(b.designation,100);
   const ward=clean(b.ward,100),bed=clean(b.bed,30),months=b.months;
+  if(!wardAllowed(account,ward))return json({error:'Patient is outside your assigned counselling area'},403);
   if(!name||!/^[0-9]{4}$/.test(cr))throw Error('Enter patient name and four CR digits');
   if(!Number.isInteger(months)||months<0||months>1440)throw Error('Enter age in years or months');
   if(!['M','F'].includes(b.sex))throw Error('Select M or F');
@@ -106,7 +109,8 @@ export default {async fetch(req,env){
   return json({id:admissionId},201);
  }
  if(url.pathname==='/api/start'){
-  if(!roles.includes(b.role))throw Error('Invalid role');const p=await env.DB.prepare('SELECT a.id,p.name,p.cr_last4 AS cr_last4 FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.id=? AND a.discharged_at IS NULL').bind(b.id).first();
+  if(!roles.includes(b.role))throw Error('Invalid role');const p=await env.DB.prepare('SELECT a.id,a.ward,p.name,p.cr_last4 AS cr_last4 FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.id=? AND a.discharged_at IS NULL').bind(b.id).first();
+  if(p&&!wardAllowed(account,p.ward))return json({error:'Patient is outside your assigned counselling area'},403);
   const cr=clean(b.crLast4,4);
   if(!/^[0-9]{4}$/.test(cr))throw Error('Enter exactly four CR digits, including leading zeros');
   if(!p||clean(b.name,100).toUpperCase().replace(/\s+/g,' ')!==p.name.toUpperCase().replace(/\s+/g,' ')||cr!==p.cr_last4)throw Error('Name and CR number do not match');
@@ -119,7 +123,9 @@ export default {async fetch(req,env){
  if(url.pathname==='/api/finish'){
   const v=await env.DB.prepare('SELECT * FROM visits WHERE id=?').bind(b.visitId).first();if(!v||v.ended_at)return json({error:'Unknown or already completed visit'},409);
   if(account&&(v.staff_account_id!==account.id||v.role!==account.role))return json({error:'Only the original assessor may finish this visit'},403);
-   if(!await env.DB.prepare('SELECT id FROM admissions WHERE id=? AND discharged_at IS NULL').bind(v.admission_id).first())return json({error:'Patient discharged; assessment is closed'},409);
+   const admission=await env.DB.prepare('SELECT id,ward FROM admissions WHERE id=? AND discharged_at IS NULL').bind(v.admission_id).first();
+   if(!admission)return json({error:'Patient discharged; assessment is closed'},409);
+   if(!wardAllowed(account,admission.ward))return json({error:'Patient is outside your assigned counselling area'},403);
   if(!states.includes(b.state))throw Error('Invalid outcome');let notes=clean(b.notes,4000);const plan=clean(b.plan,4000),done=b.state==='Completed';if((!done||v.role!=='Doctor')&&!notes)throw Error('Observations or reason required');
   const scored=done&&v.role==='Doctor';const scale=scored?b.scale:null;
   if(scored){const p=await env.DB.prepare('SELECT p.months FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.id=?').bind(v.admission_id).first();if(!p||!allowedScales(p.months).includes(scale))throw Error('Scale is not available for this age group');}

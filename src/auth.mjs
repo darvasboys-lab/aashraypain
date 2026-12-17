@@ -8,7 +8,12 @@ const randomHex=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
 const digest=async s=>hex(await crypto.subtle.digest('SHA-256',enc.encode(s)));
 const same=(a,b)=>{let d=a.length^b.length;for(let i=0;i<b.length;i++)d|=(a.charCodeAt(i)||0)^b.charCodeAt(i);return d===0};
 const formatStaffName=(name,r)=>{const upper=String(name||'').trim().replace(/\s+/g,' ').toUpperCase();const prefix=/^(?:DR(?:\.\s*|\s+|$))+/i;const titled=prefix.test(upper);const base=upper.replace(prefix,'').trim();return base?((r==='Doctor'||titled)?'Dr. '+base:base):''};
-const publicAccount=a=>({id:a.id,username:a.username,name:a.name,role:a.role,designation:a.designation,status:a.status});
+export function counsellorDesignation(scope){return scope==='OPD'?'OPD Counsellor':scope==='Ward'?'Ward Counsellor':'Counsellor'}
+export function wardAllowed(account,ward){
+ if(account?.role!=='Counsellor'||account.counsellorScope==null)return true;
+ return account.counsellorScope==='OPD'?ward==='OPD':account.counsellorScope==='Ward'?typeof ward==='string'&&ward!=='OPD':false;
+}
+const publicAccount=a=>({id:a.id,username:a.username,name:a.name,role:a.role,designation:a.role==='Counsellor'?counsellorDesignation(a.counsellor_scope):a.designation,status:a.status,counsellorScope:a.counsellor_scope??null});
 const username=s=>typeof s==='string'?s.trim().toLowerCase():'';
 const pinValid=s=>typeof s==='string'&&/^[0-9]{4}$/.test(s);
 const legacyPasswordValid=s=>typeof s==='string'&&s.length>=12&&s.length<=128&&s.trim().length>=12;
@@ -45,10 +50,11 @@ export async function authRoute(req,env,path,b,account){
   if(!await limit(env,'ip:'+path+':'+await digest(ip),path==='signup'?12:40,15))return response({error:'Too many attempts. Try later.'},429);
   if(!validUser(user)||!(pinValid(pin)||(path==='login'&&legacyPasswordValid(pin))))return response({error:'Enter a valid username and four-digit PIN.'},400);
   if(path==='signup'){
-   const role=b.role,name=typeof b.name==='string'?formatStaffName(b.name,role):'',designation=typeof b.designation==='string'?b.designation.trim():'';
+   const role=b.role,scope=role==='Counsellor'?b.counsellorScope:null,name=typeof b.name==='string'?formatStaffName(b.name,role):'',designation=role==='Counsellor'?counsellorDesignation(scope):typeof b.designation==='string'?b.designation.trim():'';
+   if(role==='Counsellor'&&!['OPD','Ward'].includes(scope))return response({error:'Choose OPD Counsellor or Ward Counsellor'},400);
    if(!['Doctor','Counsellor','OT','HOD'].includes(role)||!name||name.length>95||!designation||designation.length>100)return response({error:'Enter name and designation'},400);
    const salt=randomHex(16),hash=await pinHash(pin,salt,env);
-   try{await env.DB.prepare("INSERT INTO staff_accounts(id,username,name,role,designation,salt,pin_hash,status,created_at) VALUES(?,?,?,?,?,?,?,'pending',?)").bind(crypto.randomUUID(),user,name,role,designation,salt,hash,new Date().toISOString()).run()}catch(e){if(/unique/i.test(String(e.message)))return response({error:'Username unavailable'},409);throw e}
+   try{await env.DB.prepare("INSERT INTO staff_accounts(id,username,name,role,designation,salt,pin_hash,status,created_at,counsellor_scope) VALUES(?,?,?,?,?,?,?,'pending',?,?)").bind(crypto.randomUUID(),user,name,role,designation,salt,hash,new Date().toISOString(),scope).run()}catch(e){if(/unique/i.test(String(e.message)))return response({error:'Username unavailable'},409);throw e}
    return response({pending:true},201);
   }
   if(!await limit(env,'user:'+await digest(user),5,15))return response({error:'Too many attempts. Try again in 15 minutes.'},429);
@@ -74,13 +80,13 @@ export async function authRoute(req,env,path,b,account){
  if(path==='staff'){
   if(account.role!=='HOD')return response({error:'HOD only'},403);
   const now=Date.now();
-  const rows=await env.DB.prepare("SELECT a.id,a.username,a.name,a.role,a.designation,CASE WHEN a.removed_at IS NOT NULL THEN 'removed' ELSE a.status END AS status,a.created_at,a.approved_at,a.removed_at,a.removed_by,CASE WHEN a.status='approved' AND a.removed_at IS NULL AND EXISTS(SELECT 1 FROM staff_sessions s WHERE s.account_id=a.id AND s.expires_at>? AND s.last_seen_at>? AND s.last_seen_at<=?) THEN 1 ELSE 0 END AS online FROM staff_accounts a WHERE a.role<>'HOD' ORDER BY CASE a.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,a.name").bind(now,now-PRESENCE_WINDOW_MS,now).all();
+  const rows=await env.DB.prepare("SELECT a.id,a.username,a.name,a.role,a.designation,a.counsellor_scope AS counsellorScope,CASE WHEN a.removed_at IS NOT NULL THEN 'removed' ELSE a.status END AS status,a.created_at,a.approved_at,a.removed_at,a.removed_by,CASE WHEN a.status='approved' AND a.removed_at IS NULL AND EXISTS(SELECT 1 FROM staff_sessions s WHERE s.account_id=a.id AND s.expires_at>? AND s.last_seen_at>? AND s.last_seen_at<=?) THEN 1 ELSE 0 END AS online FROM staff_accounts a WHERE a.role<>'HOD' ORDER BY CASE a.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,a.name").bind(now,now-PRESENCE_WINDOW_MS,now).all();
   return response({staff:rows.results});
  }
  if(path==='staff-profile'){
   if(account.role!=='HOD')return response({error:'HOD only'},403);
   if(typeof b.id!=='string'||b.id.length>100)return response({error:'Invalid account'},400);
-  const target=await env.DB.prepare("SELECT id,username,name,role,designation,CASE WHEN removed_at IS NOT NULL THEN 'removed' ELSE status END AS status,created_at,approved_at,removed_at,removed_by FROM staff_accounts WHERE id=? AND role<>'HOD'").bind(b.id).first();
+  const target=await env.DB.prepare("SELECT id,username,name,role,designation,counsellor_scope AS counsellorScope,CASE WHEN removed_at IS NOT NULL THEN 'removed' ELSE status END AS status,created_at,approved_at,removed_at,removed_by FROM staff_accounts WHERE id=? AND role<>'HOD'").bind(b.id).first();
   if(!target)return response({error:'Staff account not found'},404);
   const day=new Date(Date.now()+19800000).toISOString().slice(0,10);
   const visits=await env.DB.prepare("SELECT v.id AS visitId,v.admission_id AS patientId,v.day,v.started_at AS start,v.ended_at AS end,v.role,v.state,v.scale,v.score,v.notes,v.plan,a.ward,a.bed,p.name FROM visits v JOIN admissions a ON a.id=v.admission_id JOIN patients p ON p.id=a.patient_id WHERE v.staff_account_id=? ORDER BY v.started_at DESC,v.id DESC LIMIT 100").bind(target.id).all();
@@ -90,6 +96,19 @@ export async function authRoute(req,env,path,b,account){
   const timing=await env.DB.prepare("SELECT COUNT(*) AS timedCompleted,AVG(ROUND((julianday(ended_at)-julianday(started_at))*86400)) AS averageSeconds FROM visits WHERE staff_account_id=? AND state='Completed' AND julianday(started_at) IS NOT NULL AND julianday(ended_at) IS NOT NULL AND julianday(ended_at)>=julianday(started_at)").bind(target.id).first();
   const regTotal=await env.DB.prepare("SELECT COUNT(*) AS registrations FROM admission_registration WHERE staff_account_id=?").bind(target.id).first();
   return response({profile:target,day,summary:{...summary,...totals,...regTotal,...timing},visits:visits.results,registrations:registrations.results});
+ }
+ if(path==='staff-scope'){
+  if(account.role!=='HOD')return response({error:'HOD only'},403);
+  if(typeof b.id!=='string'||b.id.length>100||!['OPD','Ward'].includes(b.scope))return response({error:'Choose a valid counselling area'},400);
+  const target=await env.DB.prepare("SELECT id,counsellor_scope FROM staff_accounts WHERE id=? AND role='Counsellor' AND removed_at IS NULL").bind(b.id).first();
+  if(!target)return response({error:'Counsellor account not found'},404);
+  if(target.counsellor_scope===b.scope)return response({ok:true});
+  const out=await env.DB.batch([
+   env.DB.prepare("UPDATE staff_accounts SET counsellor_scope=?,designation=? WHERE id=? AND role='Counsellor' AND removed_at IS NULL AND counsellor_scope IS NOT ?").bind(b.scope,counsellorDesignation(b.scope),b.id,b.scope),
+   env.DB.prepare("DELETE FROM staff_sessions WHERE account_id=? AND changes()=1").bind(b.id)
+  ]);
+  if(!out[0].meta.changes)return response({error:'Account changed; refresh and retry'},409);
+  return response({ok:true});
  }
  if(path==='staff-action'){
   if(account.role!=='HOD')return response({error:'HOD only'},403);

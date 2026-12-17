@@ -418,3 +418,15 @@ button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 
 /* V0.5.37 — one continuous cylindrical ward selector, no outer rectangular frame */
 .dashboard-ward-filter{border:0;border-radius:999px;background:transparent;box-shadow:none}
+
+/* V0.5.38 — counselling assignment and dashboard online action */
+.dashboard-presence-row{display:flex;justify-content:flex-end;margin:0 0 6px}
+.dashboard-presence{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:34px;padding:6px 12px;border:1px solid #b8c5d5;border-radius:999px;background:linear-gradient(180deg,#fff,#e4eaf2);color:#344357;font-size:12px;font-weight:700;box-shadow:inset 0 1px 0 #fff,0 3px 0 #aebdce;transition:transform .12s,box-shadow .12s}
+.dashboard-presence:active{transform:translateY(2px);box-shadow:0 1px 0 #aebdce}
+.dashboard-presence .staff-presence{margin-right:3px}
+.counsellor-area{margin:5px 0 12px;padding:10px;border:1px solid #d6dee7;border-radius:13px;background:#f8fafc}
+.counsellor-area>small{display:block;margin:4px 0 8px;font-size:11px}
+.counsellor-area .row{gap:6px}.counsellor-area button{flex:1;font-size:12px;padding:7px;min-height:44px}
+.counsellor-area button[aria-pressed=true]{background:#e4eaf2;color:#344357;border-color:#52647a;opacity:1}
+@media(prefers-reduced-motion:reduce){.dashboard-presence{transition:none}.dashboard-presence:active{transform:none}}
+@media(forced-colors:active){.dashboard-presence{background:ButtonFace;color:ButtonText;border-color:ButtonText;box-shadow:none}}
