@@ -225,3 +225,6 @@ Removed HOD-specific onboarding, approval, supervision and administrative instru
 
 ## V0.5.32 — staff average assessment duration
 HOD staff profiles show each clinical staff member's arithmetic mean start-to-save duration over all retained valid completed assessments (not merely the latest 100). Each assessment, including a reassessment, counts once. Unfinished/non-completed visits and invalid or reversed timestamps are excluded. Completed visits shorter than 50% of that account's personal mean are labeled Minimal time in bold red only after five valid completed assessments. This is a descriptive review signal, not a clinical time standard or proof of inadequate care. Existing HOD access restrictions and timing-review rules are unchanged. No migration.
+
+## V0.5.33 — developer attribution
+Display (Developer) beside the existing amansi Doctor account in the staff list. No role, account or permission changes.
