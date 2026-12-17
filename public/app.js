@@ -55,7 +55,7 @@ function renderProgress(ps){if(doctorOverviewEnabled())return renderDoctorOvervi
 async function api(path,body){if(globalThis.AASHRAY_PREVIEW)return globalThis.AASHRAY_PREVIEW.api(path,body,role);let r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});let x=await r.json();if(!r.ok){if(r.status===401&&authReady&&signedAccount&&path!=='auth/login'){signedAccount=null;clearSessionView();showLogin('Session expired. Sign in again.')}throw Error(x.error||'Request failed')}return x}
 function applyData(d){patients=d.patients;archivedPatients=d.archivedPatients||[];records=d.records;wards=d.wards;beds=d.beds;demoDay=d.day;lastSnapshot=JSON.stringify(d);if(signedAccount?.role==='Counsellor'&&signedAccount.counsellorScope==='OPD'){ward='OPD';bedDirectoryWard='OPD'}else if(ward!=='All wards'&&!wards.some(w=>w.name===ward)){ward='All wards';bedDirectoryWard=null}}
 async function load(){applyData(await api('data'))}
-function canRefresh(){return !!signedAccount&&screen==='list'&&!document.hidden&&!document.querySelector('#settings-dialog').open&&document.activeElement?.tagName!=='SELECT'&&document.activeElement?.id!=='review-pass'&&!hodReviewBusy}
+function canRefresh(){return !!signedAccount&&(screen==='list'||screen==='analysis')&&!document.hidden&&!document.querySelector('#settings-dialog').open&&document.activeElement?.tagName!=='SELECT'&&document.activeElement?.id!=='review-pass'&&!hodReviewBusy}
 async function refreshShared(){if(refreshing||!canRefresh())return;refreshing=true;const accountId=signedAccount?.id;try{const d=await api('data');if(signedAccount?.id===accountId&&canRefresh()&&JSON.stringify(d)!==lastSnapshot){applyData(d);render()}}catch{}finally{refreshing=false}}
 const daily=(id,r)=>records.filter(x=>x.id===id&&x.day===demoDay&&x.role===r).at(-1);
 const complete=(id,r)=>daily(id,r)?.state==='Completed';const patient=()=>patients.find(p=>p.id===pid)||archivedPatients.find(p=>p.id===pid);
@@ -241,7 +241,141 @@ function renderResidentHistory(el){
  const rr=records.filter(x=>x.id===p.id&&x.role==='Doctor').slice().reverse();
  el.innerHTML=`<button type="button" class="back-button" onclick="screen='list';render()">← Dashboard</button><div class="card"><small>${esc(wardName(p.ward))} · Bed ${esc(p.bed)}</small><h2>${esc(p.name.toUpperCase())}</h2><p>${esc(demographics(p))}</p>${residentPainBadge(p)}<p class="quiet">Read-only · latest documented pain status</p></div><div class="card"><h3>Pain history</h3>${rr.length?rr.map(x=>`<div class="row space resident-history-row"><div><small>${esc(summaryDay(x.day))} ${x.end?esc(datefmt(x.end))+' IST':''}</small><br><strong>${esc(x.scale?fullPainScale(x.scale):x.state)}</strong></div>${x.state==='Completed'&&Number.isInteger(x.score)?pill(color(x.score),x.score+'/'+(x.scale==='NIPS'?7:10)):pill('gray',x.state)}</div>`).join(''):'<p class="quiet">No recorded pain assessments.</p>'}</div>`;
 }
-function render(){nav();let el=document.querySelector('#app');if(role==='Resident'){if(screen==='history')return renderResidentHistory(el);screen='list';return renderResidentDashboard(el)}if(screen==='register')return renderRegistration(el);if(screen==='visit')return renderVisit(el);if(screen==='history')return renderHistory(el);let ps=patients.filter(p=>ward==='All wards'||p.ward===ward);let rows=role==='HOD'?ps:[...ps].sort((a,b)=>Number(complete(a.id,role))-Number(complete(b.id,role)));const visibleRows=selectSortedPatients(rows,patientSortMode);el.innerHTML=`<div class="dashboard-heading"><div class="dashboard-title"><h2>${role==='HOD'||doctorOverviewEnabled()?'Daily overview':role==='Counsellor'&&signedAccount?.counsellorScope?staffRoleLabel(signedAccount)+' rounds':titles[role]+' rounds'}</h2><small>${esc(summaryDay(demoDay))}</small></div><div class="dashboard-ward-filter"><select aria-label="Ward" onchange="ward=this.value;render()">${(signedAccount?.role==='Counsellor'&&signedAccount.counsellorScope==='OPD'?wards:[{name:'All wards',display_name:'All wards'},...wards]).map(w=>`<option value="${esc(w.name)}" ${ward===w.name?'selected':''}>${esc(w.display_name)}</option>`).join('')}</select></div></div>${renderProgress(ps)}<button type="button" class="primary add-patient" onclick="showAddPatient()">＋ Add patient</button>${renderBedMap()}${renderPatientDirectory(rows,visibleRows.map(p=>`<div class="card patient"><div><small>${esc(wardName(p.ward))} · BED ${p.bed}</small><br><strong>${[...roles,'HOD'].includes(role)?`<button type="button" class="patient-name-link" onclick="history('${esc(p.id)}')">${esc(p.name.toUpperCase())}</button>`:esc(p.name.toUpperCase())}</strong> · ${demographics(p)}<br><small>CR ${esc(p.crLast4)}</small><div class="chips">${role==='HOD'?roles.map(r=>roleChip(p.id,r)).join(''):roleChip(p.id,role)}</div></div><div class="patient-actions">${role!=='HOD'?`<button type="button" class="journey-button" onclick="history('${esc(p.id)}')">${role==='Doctor'?'View journey':'Visit log'}</button>`:''}<button class="${role==='HOD'?'':'primary'}" onclick="${role==='HOD'?'history':'begin'}('${esc(p.id)}')">${role==='HOD'?'View journey':complete(p.id,role)?'Reassess':'Start visit'}</button></div></div>`) .join(''),visibleRows.length)}`}
+
+/* HOD Smart Analysis — recorded outcomes only, no inferred clinical scores. */
+const analysisTones=[['none','Green · 0','#34c759'],['mild','Yellow · 1–3','#ffcc00'],['raised','Orange · 4–6','#ff9500'],['high','Red · 7+','#ff3b30'],['pending','Pending','#b9c2cf']];
+const analysisChanges=[['lower','Reduced','#34c759'],['same','Unchanged','#9ba9ba'],['higher','Increased','#ff9500'],['unknown','Not comparable','#d9dfe7']];
+const analysisDayOf=value=>{const n=Date.parse(value||'');return Number.isFinite(n)?new Date(n+19800000).toISOString().slice(0,10):''};
+const analysisValidPain=r=>r?.state==='Completed'&&['NIPS','FLACC','FPS-R','NRS'].includes(r.scale)&&Number.isInteger(r.score)&&r.score>=0&&r.score<=(r.scale==='NIPS'?7:10)&&(r.scale!=='FPS-R'||r.score%2===0);
+const analysisScore=r=>r.score+'/'+(r.scale==='NIPS'?7:10);
+const analysisOutcome=(a,b)=>a<b?'lower':a>b?'higher':'same';
+function analysisEarlier(rows,current,valid,day){
+ const prior=rows.slice(0,rows.indexOf(current)).filter(valid),sameDay=prior.filter(r=>r.day===day);
+ return sameDay[0]||prior.at(-1)||null;
+}
+function analysisPain(rows,day){
+ const today=rows.filter(r=>r.day===day).at(-1);
+ if(!analysisValidPain(today))return {tone:'pending',label:'Pending',outcome:'unknown',reason:today?'No valid completed pain score today':'No pain assessment today'};
+ const tone=today.score===0?'none':today.score<=3?'mild':today.score<=6?'raised':'high';
+ const prior=analysisEarlier(rows,today,analysisValidPain,day);
+ return {tone,label:analysisScore(today),scale:today.scale,current:today.score,day:today.day,prior:prior?.score,priorDay:prior?.day,priorScale:prior?.scale,priorLabel:prior?analysisScore(prior):null,outcome:prior&&prior.scale===today.scale?analysisOutcome(today.score,prior.score):'unknown',reason:!prior?'No earlier valid score':prior.scale!==today.scale?'Pain scale changed':null};
+}
+const analysisObservationFields={
+ child:{role:'Counsellor',field:'Child: psychological distress',choices:['No concern reported / observed','Some distress','Marked distress']},
+ caregiver:{role:'Counsellor',field:'Parent / caregiver distress',choices:['No concern reported / observed','Some distress','Marked distress']},
+ mobility:{role:'OT',field:'Mobility',choices:['Age-appropriate mobility','Moves with help / device','Very limited movement']}
+};
+function analysisObservationValue(r,definition){
+ if(r?.state!=='Completed'||typeof r.notes!=='string')return null;
+ const prefix=definition.field+': ';
+ const parts=r.notes.split(/;\s+|\r?\n/).filter(x=>x.startsWith(prefix));
+ if(parts.length!==1)return null;
+ const index=definition.choices.indexOf(parts[0].slice(prefix.length).trim());
+ return index<0?null:index;
+}
+function analysisObservation(rows,day,definition){
+ const today=rows.filter(r=>r.day===day).at(-1),value=analysisObservationValue(today,definition);
+ if(value===null)return {outcome:'unknown',reason:'No comparable observation today',label:'Not documented today'};
+ const prior=analysisEarlier(rows,today,r=>analysisObservationValue(r,definition)!==null,day);
+ const previous=analysisObservationValue(prior,definition);
+ return {outcome:previous===null?'unknown':analysisOutcome(value,previous),label:definition.choices[value],priorLabel:previous===null?null:definition.choices[previous],priorDay:prior?.day,day:today.day,reason:previous===null?'No earlier comparable observation':null};
+}
+function analysisCounts(values,keys){return Object.fromEntries(keys.map(k=>[k,values.filter(v=>v===k).length]))}
+function buildSmartAnalysis(allPatients,allRecords,staffAccounts,day,selectedWard='All wards'){
+ const scoped=allPatients.filter(p=>(selectedWard==='All wards'||p.ward===selectedWard)&&(!p.admittedAt||analysisDayOf(p.admittedAt)<=day)&&(!p.dischargedAt||analysisDayOf(p.dischargedAt)>=day));
+ const ids=new Set(scoped.map(p=>p.id));
+ const ordered=allRecords.filter(r=>ids.has(r.id)&&r.day<=day).slice().sort((a,b)=>String(a.end||a.day).localeCompare(String(b.end||b.day))||String(a.visitId||'').localeCompare(String(b.visitId||'')));
+ const byPatient=new Map(scoped.map(p=>[p.id,[]]));for(const r of ordered)byPatient.get(r.id).push(r);
+ const children=scoped.map(p=>{
+  const rr=byPatient.get(p.id),forRole=r=>rr.filter(x=>x.role===r);
+  return {patient:p,pain:analysisPain(forRole('Doctor'),day),child:analysisObservation(forRole('Counsellor'),day,analysisObservationFields.child),caregiver:analysisObservation(forRole('Counsellor'),day,analysisObservationFields.caregiver),mobility:analysisObservation(forRole('OT'),day,analysisObservationFields.mobility),today:rr.filter(r=>r.day===day)};
+ });
+ const childMap=new Map(children.map(c=>[c.patient.id,c]));
+ const today=ordered.filter(r=>r.day===day&&['Doctor','Counsellor','OT'].includes(r.role));
+ const groups=new Map(),team=['Doctor','OPD Counsellor','Ward Counsellor','Occupational Therapist'];
+ const area=(role,w)=>role==='Counsellor'?(w==='OPD'?'OPD Counsellor':'Ward Counsellor'):role==='OT'?'Occupational Therapist':role;
+ const accounts=new Map(staffAccounts.map(a=>[a.id,a]));
+ function groupFor(key,name,label){if(!groups.has(key))groups.set(key,{key,name,label,visits:[]});return groups.get(key)}
+ // Include approved staff even if no visit is documented today.
+ for(const a of staffAccounts.filter(a=>a.status==='approved'&&['Doctor','Counsellor','OT'].includes(a.role))){
+  const areas=a.role==='Counsellor'?(a.counsellorScope==='OPD'?['OPD Counsellor']:a.counsellorScope==='Ward'?['Ward Counsellor']:['OPD Counsellor','Ward Counsellor']):[area(a.role,'')];
+  for(const label of areas){
+   if(selectedWard!=='All wards'&&((label==='OPD Counsellor'&&selectedWard!=='OPD')||(label==='Ward Counsellor'&&selectedWard==='OPD')))continue;
+   groupFor(JSON.stringify([a.id,label]),a.name,label);
+  }
+ }
+ for(const r of today){
+  const p=childMap.get(r.id).patient,label=area(r.role,p.ward);
+  const key=JSON.stringify([r.accountId||'legacy:'+String(r.staff||'Unlinked staff').trim().toUpperCase(),label]);
+  groupFor(key,accounts.get(r.accountId)?.name||r.staff||'Unlinked staff',label).visits.push(r);
+ }
+ const done=today.filter(r=>r.state==='Completed');
+ const people=[...groups.values()].map(g=>{
+  const completed=g.visits.filter(r=>r.state==='Completed'),seen=[...new Set(completed.map(r=>r.id))];
+  return {...g,completed:completed.length,seen:seen.length,painCounts:analysisCounts(seen.map(id=>childMap.get(id).pain.tone),analysisTones.map(x=>x[0]))};
+ }).sort((a,b)=>team.indexOf(a.label)-team.indexOf(b.label)||b.seen-a.seen||a.name.localeCompare(b.name));
+ const byTeam=team.map(label=>{
+  const entries=today.filter(r=>area(r.role,childMap.get(r.id).patient.ward)===label),completed=entries.filter(r=>r.state==='Completed');
+  return {label,completed:completed.length,seen:new Set(completed.map(r=>r.id)).size,attempts:entries.length-completed.length};
+ });
+ return {children,people,byTeam,total:children.length,seen:new Set(done.map(r=>r.id)).size,completed:done.length,notCompleted:today.length-done.length,painCounts:analysisCounts(children.map(c=>c.pain.tone),analysisTones.map(x=>x[0])),painChange:analysisCounts(children.map(c=>c.pain.outcome),analysisChanges.map(x=>x[0])),stressChange:analysisCounts(children.map(c=>c.child.outcome),analysisChanges.map(x=>x[0]))};
+}
+let analysisTab='overview',analysisWard='All wards',analysisChildFilter='all',analysisOpenKeys=new Set();
+function openSmartAnalysis(){
+ if(signedAccount?.role!=='HOD')return;
+ analysisTab='overview';analysisWard=ward;analysisChildFilter='all';analysisOpenKeys.clear();screen='analysis';render();refreshSmartAnalysis();
+}
+function setAnalysisTab(tab){if(signedAccount?.role!=='HOD'||!['overview','staff','children'].includes(tab))return;analysisTab=tab;render();}
+function setAnalysisWard(value){if(signedAccount?.role!=='HOD')return;analysisWard=value;analysisOpenKeys.clear();render();}
+function setAnalysisChildFilter(value){analysisChildFilter=value;render();}
+async function refreshSmartAnalysis(){
+ if(signedAccount?.role!=='HOD'||screen!=='analysis')return;
+ const actor=signedAccount.id;
+ try{await load();if(signedAccount?.id===actor&&screen==='analysis'){await loadStaff(true);if(signedAccount?.id===actor&&screen==='analysis')render()}}
+ catch(e){if(signedAccount?.id===actor&&screen==='analysis'){const el=document.querySelector('#analysis-error');if(el)el.textContent=e.message}}
+}
+function analysisLegend(counts,definitions){
+ return '<div class="analysis-legend">'+definitions.map(([k,label,c])=>'<div><span class="analysis-dot" style="--dot:'+c+'"></span><span>'+esc(label)+'</span><strong>'+(counts[k]||0)+'</strong></div>').join('')+'</div>';
+}
+function analysisDonut(counts,total,definitions,label){
+ let pos=0;const segments=definitions.filter(([k])=>counts[k]>0).map(([k,l,c])=>{const start=pos;pos+=counts[k]/total*100;return c+' '+start+'% '+pos+'%'});
+ return '<div class="analysis-donut-layout"><div class="analysis-donut" style="--chart:'+(total?'conic-gradient('+segments.join(',')+')':'#e1e6ed')+'" role="img" aria-label="'+esc(label+' '+definitions.map(([k,l])=>l+' '+(counts[k]||0)).join(', '))+'"><div><strong>'+total+'</strong><small>Patients</small></div></div>'+analysisLegend(counts,definitions)+'</div>';
+}
+function analysisStack(counts,definitions,total,label){
+ return '<div class="analysis-stack" role="img" aria-label="'+esc(label)+'">'+(total?definitions.map(([k,l,c])=>counts[k]?'<span style="width:'+(100*counts[k]/total)+'%;background:'+c+'" title="'+esc(l+': '+counts[k])+'"></span>':'').join(''):'')+'</div>';
+}
+function analysisOverview(d){
+ const max=Math.max(1,...d.byTeam.map(t=>t.seen));
+ return '<section class="card analysis-card"><h3>Daily work</h3><div class="analysis-kpis">'+[['Patient records',d.total],['Children seen',d.seen],['Completed visits',d.completed],['Not completed',d.notCompleted]].map(([l,n])=>'<div><small>'+l+'</small><strong>'+n+'</strong></div>').join('')+'</div><p class="quiet">Children seen = distinct patient records with a completed visit today. Reassessments count as visits, not additional children.</p><div class="analysis-bars">'+d.byTeam.map(t=>'<div class="analysis-bar-row"><div class="row space"><strong>'+esc(t.label)+'</strong><small>'+t.seen+' seen · '+t.completed+' visits'+(t.attempts?' · '+t.attempts+' not completed':'')+'</small></div><div class="analysis-bar-track"><span style="width:'+(100*t.seen/max)+'%"></span></div></div>').join('')+'</div></section><section class="card analysis-card"><h3>Today’s pain distribution</h3>'+analysisDonut(d.painCounts,d.total,analysisTones,'Pain distribution')+'<p class="quiet">Latest recorded Doctor assessment today; unassessed or invalid scores remain pending. Includes today’s discharges.</p></section><section class="card analysis-card"><h3>Child outcomes</h3><div class="analysis-outcome"><strong>Pain score change</strong>'+analysisStack(d.painChange,analysisChanges,d.total,'Pain change')+analysisLegend(d.painChange,analysisChanges)+'</div><div class="analysis-outcome"><strong>Child psychological distress</strong>'+analysisStack(d.stressChange,analysisChanges,d.total,'Child distress change')+analysisLegend(d.stressChange,analysisChanges)+'</div><p class="quiet">Compared with first valid earlier assessment today, otherwise the latest earlier documented comparable observation. Different pain scales are not compared; distress is a documented category, not a validated stress score.</p></section>';
+}
+function analysisStaff(d){
+ const childById=new Map(d.children.map(c=>[c.patient.id,c]));
+ return '<section class="card analysis-card"><h3>Staff work today</h3><p class="quiet">Pain colours refer to the latest Doctor pain status of each child seen by that staff member, not the staff member’s own assessment. Expand a name to see recorded work.</p>'+(!d.people.length?'<p class="quiet">No staff activity recorded.</p>':d.people.map((g,i)=>'<details class="analysis-detail" data-analysis-key="'+esc(g.key)+'" '+(analysisOpenKeys.has(g.key)?'open ':'')+'ontoggle="trackAnalysisDetail(this)"><summary><div class="analysis-staff-title"><div><strong>'+esc(g.name)+'</strong><small>'+esc(g.label)+'</small></div><div class="analysis-staff-metric"><strong>'+g.seen+'</strong><small>seen · '+g.completed+' visits</small></div></div><div class="analysis-mini-colors">'+analysisTones.map(([k,l,c])=>'<span title="'+esc(l)+'"><i style="--dot:'+c+'"></i>'+(g.painCounts[k]||0)+'</span>').join('')+'</div></summary>'+(!g.visits.length?'<p class="quiet">No visit outcome recorded today.</p>':g.visits.slice().reverse().map(r=>{const c=childById.get(r.id);return '<div class="analysis-work"><strong>'+esc(c.patient.name)+'</strong><small>'+esc(wardName(c.patient.ward))+' · Bed '+esc(c.patient.bed)+' · '+esc(r.state)+(r.end?' · '+esc(datefmt(r.end))+' IST':'')+'</small>'+(r.role==='Doctor'&&analysisValidPain(r)?'<p>Recorded pain: '+esc(r.scale)+' '+esc(analysisScore(r))+'</p>':'')+(r.notes?'<p><b>Findings:</b> '+esc(r.notes)+'</p>':'')+(r.plan?'<p><b>Interventions / plan:</b> '+esc(r.plan)+'</p>':'')+'</div>'}).join(''))+'</details>').join(''))+'</section>';
+}
+function trackAnalysisDetail(el){if(el.open)analysisOpenKeys.add(el.dataset.analysisKey);else analysisOpenKeys.delete(el.dataset.analysisKey)}
+function analysisChangeLine(label,x,pain=false){
+ const words={lower:pain?'Pain reduced':'Reduced',same:'Unchanged',higher:pain?'Pain increased':'Increased',unknown:'Not comparable'};
+ const current=x.label,previous=x.priorLabel;
+ const labelText=pain&&x.scale?x.scale+' '+current:current;
+ return '<div class="analysis-child-line"><div><small>'+esc(label)+'</small><strong>'+esc(labelText)+'</strong>'+(previous?'<small>Previous: '+esc((pain&&x.priorScale?x.priorScale+' ':'')+previous)+' · '+esc(summaryDay(x.priorDay))+'</small>':'')+(x.reason?'<small>'+esc(x.reason)+'</small>':'')+'</div><span class="analysis-change '+x.outcome+'">'+esc(words[x.outcome])+'</span></div>';
+}
+function analysisChildren(d){
+ let children=d.children.slice();
+ const rank={high:0,raised:1,mild:2,pending:3,none:4};
+ children.sort((a,b)=>rank[a.pain.tone]-rank[b.pain.tone]||String(a.patient.name).localeCompare(String(b.patient.name)));
+ if(analysisChildFilter==='pain')children=children.filter(c=>['high','raised','mild'].includes(c.pain.tone));
+ if(analysisChildFilter==='pending')children=children.filter(c=>c.pain.tone==='pending');
+ if(analysisChildFilter==='worse')children=children.filter(c=>c.pain.outcome==='higher'||c.child.outcome==='higher');
+ return '<section class="card analysis-card"><div class="row space"><h3>Child-wise progress</h3><select aria-label="Filter children" onchange="setAnalysisChildFilter(this.value)">'+[['all','All children'],['pain','In pain'],['pending','Pain pending'],['worse','Pain / distress increased']].map(([v,l])=>'<option value="'+v+'" '+(analysisChildFilter===v?'selected':'')+'>'+l+'</option>').join('')+'</select></div><p class="quiet">Expand a child to compare recorded observations. A lower score or category describes a recorded change, not proof of treatment effect.</p>'+(!children.length?'<p class="quiet">No matching patient records.</p>':children.map(c=>{const p=c.patient,key='child:'+p.id;return '<details class="analysis-detail" data-analysis-key="'+esc(key)+'" '+(analysisOpenKeys.has(key)?'open ':'')+'ontoggle="trackAnalysisDetail(this)"><summary><div class="analysis-staff-title"><div><strong>'+esc(p.name)+'</strong><small>'+esc(wardName(p.ward))+' · Bed '+esc(p.bed)+(p.dischargedAt?' · Discharged today':'')+'</small></div><span class="resident-pain pain-'+c.pain.tone+'">'+esc(c.pain.label)+'</span></div></summary>'+analysisChangeLine('Pain',c.pain,true)+analysisChangeLine('Child psychological distress',c.child)+analysisChangeLine('Parent / caregiver distress',c.caregiver)+analysisChangeLine('Mobility',c.mobility)+'<div class="analysis-child-actions"><button type="button" data-patient="'+esc(p.id)+'" onclick="history(this.dataset.patient)">View full journey</button></div></details>'}).join(''))+'</section>';
+}
+function renderSmartAnalysis(el){
+ if(signedAccount?.role!=='HOD'){screen='list';return render()}
+ if(analysisWard!=='All wards'&&!wards.some(w=>w.name===analysisWard))analysisWard='All wards';
+ const d=buildSmartAnalysis([...patients,...archivedPatients],records,staffLoaded&&!staffError?staffList:[],demoDay,analysisWard);
+ el.innerHTML='<section class="analysis-page"><div class="row space"><button type="button" class="back-button" onclick="screen=\'list\';render()">← Dashboard</button><button type="button" class="analysis-refresh" onclick="refreshSmartAnalysis()">Refresh</button></div><div class="dashboard-heading"><div class="dashboard-title"><h2>Smart Analysis</h2><small>'+esc(summaryDay(demoDay))+' · HOD</small></div><div class="dashboard-ward-filter"><select aria-label="Analysis ward" onchange="setAnalysisWard(this.value)">'+[{name:'All wards',display_name:'All wards'},...wards].map(w=>'<option value="'+esc(w.name)+'" '+(analysisWard===w.name?'selected':'')+'>'+esc(w.display_name)+'</option>').join('')+'</select></div></div><div class="analysis-tabs" role="group" aria-label="Analysis views">'+[['overview','Overview'],['staff','Staff work'],['children','Child progress']].map(([v,l])=>'<button type="button" aria-pressed="'+(analysisTab===v)+'" class="'+(analysisTab===v?'active':'')+'" onclick="setAnalysisTab(\''+v+'\')">'+l+'</button>').join('')+'</div><p id="analysis-error" class="error" role="status"></p>'+(analysisTab==='staff'?analysisStaff(d):analysisTab==='children'?analysisChildren(d):analysisOverview(d))+'</section>';
+}
+
+function render(){nav();let el=document.querySelector('#app');if(screen==='analysis'&&signedAccount?.role==='HOD')return renderSmartAnalysis(el);if(role==='Resident'){if(screen==='history')return renderResidentHistory(el);screen='list';return renderResidentDashboard(el)}if(screen==='register')return renderRegistration(el);if(screen==='visit')return renderVisit(el);if(screen==='history')return renderHistory(el);let ps=patients.filter(p=>ward==='All wards'||p.ward===ward);let rows=role==='HOD'?ps:[...ps].sort((a,b)=>Number(complete(a.id,role))-Number(complete(b.id,role)));const visibleRows=selectSortedPatients(rows,patientSortMode);el.innerHTML=`<div class="dashboard-heading"><div class="dashboard-title"><h2>${role==='HOD'||doctorOverviewEnabled()?'Daily overview':role==='Counsellor'&&signedAccount?.counsellorScope?staffRoleLabel(signedAccount)+' rounds':titles[role]+' rounds'}</h2><small>${esc(summaryDay(demoDay))}</small></div><div class="dashboard-ward-filter"><select aria-label="Ward" onchange="ward=this.value;render()">${(signedAccount?.role==='Counsellor'&&signedAccount.counsellorScope==='OPD'?wards:[{name:'All wards',display_name:'All wards'},...wards]).map(w=>`<option value="${esc(w.name)}" ${ward===w.name?'selected':''}>${esc(w.display_name)}</option>`).join('')}</select></div></div>${signedAccount?.role==='HOD'?'<button type="button" class="smart-analysis-entry" onclick="openSmartAnalysis()"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 19V5m0 14h16M8 15v-4m5 4V7m5 8v-6"/></svg><span>Smart Analysis</span><span aria-hidden="true">›</span></button>':''}${renderProgress(ps)}<button type="button" class="primary add-patient" onclick="showAddPatient()">＋ Add patient</button>${renderBedMap()}${renderPatientDirectory(rows,visibleRows.map(p=>`<div class="card patient"><div><small>${esc(wardName(p.ward))} · BED ${p.bed}</small><br><strong>${[...roles,'HOD'].includes(role)?`<button type="button" class="patient-name-link" onclick="history('${esc(p.id)}')">${esc(p.name.toUpperCase())}</button>`:esc(p.name.toUpperCase())}</strong> · ${demographics(p)}<br><small>CR ${esc(p.crLast4)}</small><div class="chips">${role==='HOD'?roles.map(r=>roleChip(p.id,r)).join(''):roleChip(p.id,role)}</div></div><div class="patient-actions">${role!=='HOD'?`<button type="button" class="journey-button" onclick="history('${esc(p.id)}')">${role==='Doctor'?'View journey':'Visit log'}</button>`:''}<button class="${role==='HOD'?'':'primary'}" onclick="${role==='HOD'?'history':'begin'}('${esc(p.id)}')">${role==='HOD'?'View journey':complete(p.id,role)?'Reassess':'Start visit'}</button></div></div>`) .join(''),visibleRows.length)}`}
 function openRegistration(index){
  if(role==='Resident')return;
  if(!profileReady()){afterProfileSave=()=>openRegistration(index);openSettings(true);return}
@@ -496,7 +630,7 @@ async function copyPatientSummary(){
 }
 
 async function copyPlan(){let t=document.querySelector('#copytext');try{await navigator.clipboard.writeText(t.value);document.querySelector('#copied').textContent=' Copied';}catch{t.hidden=false;t.select();document.querySelector('#copied').textContent=' Select and copy the text manually.'}}
-function clearSessionView(){resetInbox();const pd=document.querySelector('#purge-dialog');if(pd){if(pd.open)pd.close();pd.querySelector('form').reset();pd.querySelector('.discharge-patient').textContent='';delete pd.dataset.admission;}const dd=document.querySelector('#discharge-dialog');if(dd?.open)dd.close();closeStaffProfile();closeStaffAccounts();staffRequest++;staffBusy=false;staffLoaded=false;staffError='';lastRenew=0;presenceVerifiedAt=0;patients=[];archivedPatients=[];records=[];wards=[];beds=[];visit=null;pid=null;registrationBed=null;bedDirectoryWard=null;patientSortMode='all';patientDirectoryTab='active';screen='list';staffList=[];paintStaffAccounts();hodReviewData=null;hodReviewError='';document.querySelector('#tabs').innerHTML='';document.querySelector('#staff-caption').textContent='';paintReview();const d=document.querySelector('#settings-dialog');if(d.open)d.close()}
+function clearSessionView(){analysisOpenKeys.clear();analysisTab='overview';analysisWard='All wards';analysisChildFilter='all';resetInbox();const pd=document.querySelector('#purge-dialog');if(pd){if(pd.open)pd.close();pd.querySelector('form').reset();pd.querySelector('.discharge-patient').textContent='';delete pd.dataset.admission;}const dd=document.querySelector('#discharge-dialog');if(dd?.open)dd.close();closeStaffProfile();closeStaffAccounts();staffRequest++;staffBusy=false;staffLoaded=false;staffError='';lastRenew=0;presenceVerifiedAt=0;patients=[];archivedPatients=[];records=[];wards=[];beds=[];visit=null;pid=null;registrationBed=null;bedDirectoryWard=null;patientSortMode='all';patientDirectoryTab='active';screen='list';staffList=[];paintStaffAccounts();hodReviewData=null;hodReviewError='';document.querySelector('#tabs').innerHTML='';document.querySelector('#staff-caption').textContent='';paintReview();const d=document.querySelector('#settings-dialog');if(d.open)d.close()}
 // A remembered designation is a navigation preference, never authorization.
 const onboardingKey='aashray.staff.role.v1';
 function rememberedRole(){try{const r=localStorage.getItem(onboardingKey);return Object.hasOwn(roleNames,r)?r:null}catch{return null}}
