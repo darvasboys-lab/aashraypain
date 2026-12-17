@@ -459,3 +459,15 @@ button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 #inbox-button>svg{display:block;width:23px;height:23px;grid-area:1/1;flex-shrink:0}
 #inbox-count{position:absolute;top:-5px;right:-4px;z-index:2;display:flex;align-items:center;justify-content:center;width:max-content;min-width:17px;height:17px;padding:0 3px;border:1.5px solid #fff;border-radius:999px;background:#cf3445;color:#fff;font-size:10px;line-height:1;font-weight:750;white-space:nowrap;box-shadow:0 1px 3px #29374a30;pointer-events:none;box-sizing:border-box}
 #inbox-count[hidden]{display:none}
+
+/* V0.5.43 — compact, non-interactive pain legend; bed tiles remain unchanged */
+.bed-pain-legend{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 9px;width:100%;margin:9px 0 7px}
+.bed-pain-legend > span[class]{display:inline-flex;flex:0 0 auto;align-items:center;justify-content:flex-start;gap:5px;min-width:0;min-height:0;padding:0;background:none;border:0;border-radius:0;box-shadow:none;text-shadow:none;color:#344357;font-size:11px;line-height:1.35;font-weight:650;white-space:nowrap}
+.bed-pain-legend > span[class]::before{content:"";display:inline-block;flex:0 0 10px;width:10px;height:10px;border:1px solid var(--legend-edge);border-radius:50%;background:var(--legend-fill);box-sizing:border-box}
+.bed-pain-legend .legend-none{--legend-fill:#34c759;--legend-edge:#21983d}
+.bed-pain-legend .legend-mild{--legend-fill:#ffcc00;--legend-edge:#cca000}
+.bed-pain-legend .legend-raised{--legend-fill:#ff9500;--legend-edge:#cb6d00}
+.bed-pain-legend .legend-high{--legend-fill:#ff3b30;--legend-edge:#c51f1a}
+.bed-pain-legend .legend-pending{--legend-fill:#c4cbd5;--legend-edge:#909ba9}
+.bed-pain-legend .legend-empty{--legend-fill:transparent;--legend-edge:#909ba9}
+@media(forced-colors:active){.bed-pain-legend > span[class]{color:CanvasText;background:none}.bed-pain-legend > span[class]::before{background:CanvasText;border-color:CanvasText}.bed-pain-legend > .legend-empty::before{background:Canvas}}
