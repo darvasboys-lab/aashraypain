@@ -69,7 +69,7 @@ export async function authRoute(req,env,path,b,account){
   return response({account:publicAccount(a)},200,{'Set-Cookie':cookieHeader(req,token,age)});
  }
  if(!account)return response({error:'Sign in required'},401);
- if(path.startsWith('messages/'))return messageRoute(env,path,b,account,()=>limit(env,'messages:'+account.id,30,1));
+ if(path.startsWith('messages/'))return messageRoute(env,path,b,account,()=>limit(env,'messages:'+account.id,30,1),PRESENCE_WINDOW_MS);
  if(path==='logout'){
   await env.DB.prepare('DELETE FROM staff_sessions WHERE token_hash=?').bind(await digest(cookie(req))).run();
   return response({ok:true},200,{'Set-Cookie':cookieHeader(req,'',0)});
