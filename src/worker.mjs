@@ -1,3 +1,4 @@
+import {validateOpdRegister,opdStatus,closeOpd,opdExportRoute} from './opd-register.mjs';
 import {reportingRoute} from './reporting.mjs';
 import {dailySheets} from './daily-sheets.mjs';
 import {specialist} from '../public/specialist.mjs';
@@ -28,6 +29,7 @@ export default {async scheduled(event,env){
   protectedHeaders.set('X-Robots-Tag','noindex, nofollow');
   return new Response(response.body,{status:response.status,statusText:response.statusText,headers:protectedHeaders});
  }
+ if(url.pathname==='/api/reporting/opd')return opdExportRoute(req,env);
  if(url.pathname==='/api/reporting/daily')return reportingRoute(req,env);
  if(req.method==='POST'&&req.headers.get('Origin')!==url.origin)return json({error:'Same-origin request required'},403);
  try{
@@ -43,14 +45,17 @@ export default {async scheduled(event,env){
  if(account?.role==='Resident'&&!(url.pathname==='/api/data'&&req.method==='GET'))return json({error:'Resident access is read-only'},403);
  if(url.pathname==='/api/data'&&req.method==='GET'){
   const patients=await env.DB.prepare('SELECT a.id,p.name,p.months,p.sex,p.cr_last4 AS crLast4,a.ward,a.bed,a.admitted_at AS admittedAt,a.discharged_at AS dischargedAt FROM admissions a JOIN patients p ON p.id=a.patient_id LEFT JOIN ward_catalog w ON w.name=a.ward LEFT JOIN ward_beds b ON b.ward=a.ward AND b.bed=a.bed WHERE a.discharged_at IS NULL ORDER BY CASE WHEN w.name=\'OPD\' THEN 0 ELSE 1 END,w.display_order,b.sort_index,a.id').all();
-  const rows=await env.DB.prepare('SELECT admission_id AS id,day,role,score,scale,items,notes,plan,started_at AS start,ended_at AS end,state,staff_id AS staff'+(account?.role==='HOD'?',staff_account_id AS accountId, id AS visitId':'')+' FROM visits WHERE ended_at IS NOT NULL ORDER BY ended_at,id').all();
+  const rows=await env.DB.prepare('SELECT admission_id AS id,day,role,score,scale,items,notes,plan,started_at AS start,ended_at AS end,state,staff_id AS staff,id AS internalVisitId'+(account?.role==='HOD'?',staff_account_id AS accountId, id AS visitId':'')+' FROM visits WHERE ended_at IS NOT NULL ORDER BY ended_at,id').all();
   const wards=await env.DB.prepare('SELECT name,display_name,bed_count,display_order FROM ward_catalog ORDER BY CASE WHEN name=\'OPD\' THEN 0 ELSE 1 END,display_order').all();
   const beds=await env.DB.prepare('SELECT b.ward,b.bed,b.cubicle,b.sort_index FROM ward_beds b JOIN ward_catalog w ON w.name=b.ward ORDER BY CASE WHEN w.name=\'OPD\' THEN 0 ELSE 1 END,w.display_order,b.sort_index').all();
+  const opdRows=account&&['Counsellor','HOD'].includes(account.role)&&wardAllowed(account,'OPD')?(await env.DB.prepare('SELECT visit_id,parent_name,diagnosis,instrument,score FROM opd_register').all()).results:[];
+  const opdMap=new Map(opdRows.map(r=>[r.visit_id,r]));
+  for(const row of rows.results){const detail=opdMap.get(row.internalVisitId);delete row.internalVisitId;if(row.role==='Counsellor'&&detail)row.opdRegister={parentName:detail.parent_name,diagnosis:detail.diagnosis,instrument:detail.instrument,score:detail.score}}
   const visible=account?.role==='Resident'?rows.results.filter(r=>r.role==='Doctor').map(r=>({id:r.id,day:r.day,role:r.role,score:r.score,scale:r.scale,state:r.state,end:r.end})):legacy||account.role==='HOD'?rows.results:rows.results.filter(r=>r.role===account.role||r.role==='Doctor').map(r=>r.role===account.role?r:{id:r.id,day:r.day,role:r.role,score:r.score,scale:r.scale,state:r.state,staff:'',notes:'',plan:''});
   const archivedPatients=!legacy&&['Doctor','HOD'].includes(account.role)?(await env.DB.prepare("SELECT a.id,p.name,p.months,p.sex,p.cr_last4 AS crLast4,a.ward,a.bed,a.admitted_at AS admittedAt,a.discharged_at AS dischargedAt FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.discharged_at IS NOT NULL ORDER BY a.discharged_at DESC,a.id").all()).results:[];
   const scopedPatients=patients.results.filter(p=>wardAllowed(account,p.ward)).map(p=>account?.role==='Resident'?{id:p.id,name:p.name,ward:p.ward,bed:p.bed,months:p.months,sex:p.sex}:p);
   const allowedIds=new Set([...scopedPatients,...archivedPatients].map(p=>p.id));
-  return json({patients:scopedPatients,archivedPatients,records:visible.filter(r=>allowedIds.has(r.id)),wards:wards.results.filter(v=>wardAllowed(account,v.name)),beds:beds.results.filter(v=>wardAllowed(account,v.ward)),day:istDay(Date.now())});
+  return json({patients:scopedPatients,archivedPatients,records:visible.filter(r=>allowedIds.has(r.id)),wards:wards.results.filter(v=>wardAllowed(account,v.name)),beds:beds.results.filter(v=>wardAllowed(account,v.ward)),day:istDay(Date.now()),opdClosure:['Doctor','HOD'].includes(account?.role)?await opdStatus(env):null});
  }
  if(req.method!=='POST')return json({error:'Not found'},404);
  const raw=await req.text();if(raw.length>16000)return json({error:'Request too large'},413);const b=JSON.parse(raw);
@@ -70,6 +75,11 @@ export default {async scheduled(event,env){
   const reviewed=await env.DB.prepare("SELECT pattern_key,acknowledged_at FROM timing_review_ack WHERE hod_id=? AND day=?").bind(account.id,day).all();
   const ack=new Map(reviewed.results.map(r=>[r.pattern_key,r.acknowledged_at]));
   return json({day,seconds:REVIEW_SECONDS,count:REVIEW_COUNT,alerts:alerts.map(g=>({...g,acknowledgedAt:ack.get(g.patternKey)||null}))});
+ }
+ if(url.pathname==='/api/opd/close'){
+  if(!account||!['Doctor','HOD'].includes(account.role))return json({error:'Doctor or HOD only'},403);
+  if(b.confirmation!=='CLOSE OPD')return json({error:'Confirm OPD closure'},400);
+  return closeOpd(env,account.id,b.expected);
  }
  if(url.pathname==='/api/discharge'){
   if(!account||!['Doctor','HOD'].includes(account.role))return json({error:'Doctor or HOD only'},403);
@@ -144,6 +154,8 @@ export default {async scheduled(event,env){
    if(!admission)return json({error:'Patient discharged; assessment is closed'},409);
    if(!wardAllowed(account,admission.ward))return json({error:'Patient is outside your assigned counselling area'},403);
   if(!states.includes(b.state))throw Error('Invalid outcome');let notes=clean(b.notes,4000);const plan=clean(b.plan,4000),done=b.state==='Completed';if((!done||v.role!=='Doctor')&&!notes)throw Error('Observations or reason required');
+  const opdDetails=done&&v.role==='Counsellor'&&admission.ward==='OPD'?validateOpdRegister(b.opdRegister):null;
+  const opdPatient=opdDetails?await env.DB.prepare('SELECT p.name FROM patients p JOIN admissions a ON a.patient_id=p.id WHERE a.id=?').bind(v.admission_id).first():null;
   const scored=done&&v.role==='Doctor';const scale=scored?b.scale:null;
   if(scored){const p=await env.DB.prepare('SELECT p.months FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.id=?').bind(v.admission_id).first();if(!p||!allowedScales(p.months).includes(scale))throw Error('Scale is not available for this age group');}
   const score=scored?painScore(scale,b.items,b.direct):null;
@@ -151,9 +163,12 @@ export default {async scheduled(event,env){
   if(b.specialist?.length){if(!done||v.role==='Doctor')throw Error('Formal results require a completed counsellor or OT visit');const p=await env.DB.prepare('SELECT p.months FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.id=?').bind(v.admission_id).first();if(!p)throw Error('Patient not found');formal=specialist.evaluate(b.specialist,v.role,p.months);notes=clean([notes,specialist.describe(formal)].filter(Boolean).join('\n'),4000)}
   const items=scored?JSON.stringify({items:b.items,direct:b.direct}):formal.length?JSON.stringify({specialist:formal}):null;
   const end=new Date().toISOString(),day=istDay(end);const auditId=crypto.randomUUID();
-  const out=await env.DB.batch([env.DB.prepare('UPDATE visits SET ended_at=?,day=?,state=?,scale=?,score=?,items=?,notes=?,plan=?,protocol_version=? WHERE id=? AND ended_at IS NULL').bind(end,day,b.state,scale,score,items,notes,plan,scored?'draft-pain-protocol-v1':formal.length?'draft-specialist-2026-12-15':null,v.id),env.DB.prepare('INSERT INTO audit_events SELECT ?,id,?,?,? FROM visits WHERE id=? AND changes()=1').bind(auditId,'FINISH',v.staff_id,end,v.id)]);
+  const writes=[env.DB.prepare('UPDATE visits SET ended_at=?,day=?,state=?,scale=?,score=?,items=?,notes=?,plan=?,protocol_version=? WHERE id=? AND ended_at IS NULL').bind(end,day,b.state,scale,score,items,notes,plan,scored?'draft-pain-protocol-v1':formal.length?'draft-specialist-2026-12-15':null,v.id),env.DB.prepare('INSERT INTO audit_events SELECT ?,id,?,?,? FROM visits WHERE id=? AND changes()=1').bind(auditId,'FINISH',v.staff_id,end,v.id)];
+  if(opdDetails)writes.push(env.DB.prepare('INSERT INTO opd_register(visit_id,patient_name,parent_name,diagnosis,instrument,score) SELECT ?,?,?,?,?,? WHERE changes()=1').bind(v.id,opdPatient.name,opdDetails.parentName,opdDetails.diagnosis,opdDetails.instrument,opdDetails.score));
+  const out=await env.DB.batch(writes);
   if(out[0].meta.changes!==1)return json({error:'Already completed'},409);return json({ok:true});
  }
  return json({error:'Not found'},404);
  }catch(e){return json({error:e.message?.startsWith('D1_')?'Database error':String(e.message||'Invalid request')},400)}
 }};
+
