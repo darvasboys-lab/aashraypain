@@ -559,9 +559,16 @@ button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 .hod-workspace-select[data-workspace="Counsellor"]{width:112px}
 .hod-workspace-select[data-workspace="OT"]{width:65px}
 .hod-workspace-select:disabled{opacity:.65;cursor:default}
-@media(max-width:650px){.header-line:has(#hod-workspace:not([hidden])){flex-wrap:wrap;gap:6px}.header-line:has(#hod-workspace:not([hidden])) .brand{flex:1 0 100%}.header-line:has(#hod-workspace:not([hidden])) .header-actions{margin-left:auto;max-width:100%}}
-@media(max-width:480px){.header-actions:has(#hod-workspace:not([hidden])){gap:4px}.header-actions:has(#hod-workspace:not([hidden])) .settings-button{width:40px;min-width:40px;padding:6px}.hod-workspace-select{width:72px;font-size:12px;padding-inline:6px}.hod-workspace-select[data-workspace="Doctor"]{width:83px}.hod-workspace-select[data-workspace="Counsellor"]{width:104px}.hod-workspace-select[data-workspace="OT"]{width:60px}}
-@media(max-width:350px){.header-actions:has(#hod-workspace:not([hidden])) .settings-button{width:35px;min-width:35px;padding:5px}.hod-workspace-select[data-workspace="Counsellor"]{width:94px}}
+/* Fill the entire second header line on phones, with the dropdown taking leftover space. */
+.hod-workspace-select:focus-visible{outline:2px solid #7890a8;outline-offset:-2px}
+@media(max-width:650px){
+ .header-line:has(#hod-workspace:not([hidden])){flex-wrap:wrap;gap:6px}
+ .header-line:has(#hod-workspace:not([hidden])) .brand{flex:1 0 100%}
+ .header-line:has(#hod-workspace:not([hidden])) .header-actions{flex:1 0 100%;width:100%;max-width:100%;margin-left:0;gap:5px}
+ .header-line:has(#hod-workspace:not([hidden])) .header-actions .hod-workspace-select{flex:1 1 0;width:0;min-width:0;padding-inline:12px 8px}
+}
+@media(max-width:480px){.header-line:has(#hod-workspace:not([hidden])) .header-actions{gap:4px}.header-actions:has(#hod-workspace:not([hidden])) .settings-button{width:40px;min-width:40px;padding:6px}.hod-workspace-select{font-size:12px}}
+@media(max-width:350px){.header-actions:has(#hod-workspace:not([hidden])) .settings-button{width:35px;min-width:35px;padding:5px}.header-line:has(#hod-workspace:not([hidden])) .header-actions .hod-workspace-select{padding-inline:7px 5px}}
 @media(forced-colors:active){.hod-workspace-select{background:ButtonFace;color:ButtonText;border-color:ButtonText;box-shadow:none}}
 .hod-clinical-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}
 .hod-clinical-actions button{min-width:0;white-space:normal;font-size:13px;line-height:1.25;padding:10px 5px}
