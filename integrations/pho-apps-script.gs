@@ -97,13 +97,45 @@ function pollOpdManualSync() {
 // is configured in BOTH the Worker and this bound Apps Script project.
 const OPD_REGISTER_TAB='OPD Patient Register';
 const OPD_REGISTER_HEADERS=['Assessment date (IST)','Patient name','Parent / caregiver name','Diagnosis','Assessment instrument','Score','Encounter ID','Assessment ID'];
-function opdExchange_(token,receipts,manual=false,requestId=null,check=false) {
+const OPD_LIST_TAB='OPD Patient List';
+const OPD_LIST_HEADERS=['Registration date (IST)','Patient name','Parent / caregiver name','Diagnosis','Assessment instrument','Score','Counselling status','Encounter status','Assessment date (IST)','Encounter ID','Assessment ID'];
+function opdExchange_(token,receipts,manual=false,requestId=null,check=false,rosterReceipts=[]) {
   const opts={method:receipts?'post':'get',headers:{Authorization:'Bearer '+token},followRedirects:false,muteHttpExceptions:true};
-  if(receipts){opts.contentType='application/json';opts.payload=JSON.stringify(manual?{receipts,requestId}:{receipts});}
+  if(receipts){opts.contentType='application/json';opts.payload=JSON.stringify(manual?{receipts,rosterReceipts,requestId}:{receipts,rosterReceipts});}
   const suffix=manual?(check?'?manual=1&check=1':'?manual=1'):'';
   const r=UrlFetchApp.fetch(AASHRAY_ENDPOINT.replace(/daily$/,'opd')+suffix,opts);
   if(r.getResponseCode()!==200)throw new Error('OPD register sync HTTP '+r.getResponseCode());
   return JSON.parse(r.getContentText());
+}
+function writeOpdRows_(ss,tab,headers,entries,idIndex,allowUpdate) {
+  if(!entries.length)return [];
+  const width=headers.length;
+  let sheet=ss.getSheetByName(tab);
+  if(!sheet){sheet=ss.insertSheet(tab);sheet.getRange(1,1,1,width).setValues([headers]);sheet.setFrozenRows(1);}
+  if(JSON.stringify(sheet.getRange(1,1,1,width).getDisplayValues()[0])!==JSON.stringify(headers))throw new Error('OPD sheet headers changed: '+tab);
+  const receipts=[];
+  for(const entry of entries){
+    const row=entry.values,id=row[idIndex],last=sheet.getLastRow();
+    const matches=last>1?sheet.getRange(2,idIndex+1,last-1,1).createTextFinder(id).matchEntireCell(true).findAll():[];
+    if(matches.length>1)throw new Error('Duplicate OPD row');
+    const index=matches.length?matches[0].getRow():last+1;
+    if(index>sheet.getMaxRows())sheet.insertRowsAfter(sheet.getMaxRows(),1);
+    const range=sheet.getRange(index,1,1,width);
+    function matchesReadback(){
+      const actual=range.getValues()[0],shown=range.getDisplayValues()[0],formulas=range.getFormulas()[0];
+      return !formulas.some(Boolean)&&row.every((v,i)=>i===5&&typeof v==='number'?actual[i]===v:shown[i]===v);
+    }
+    if(!matches.length||(allowUpdate&&!matchesReadback())){
+      if(matches.length&&(range.getDisplayValues()[0][idIndex]!==id||range.getFormulas()[0].some(Boolean)))throw new Error('OPD patient row identity changed');
+      // Treat all text as literal data, including names starting with formula characters.
+      range.setNumberFormats([headers.map((_,i)=>i===5?'0.##########':'@')]);
+      range.setValues([row.map((v,i)=>i===5||v===''?v:"'"+v)]);
+      SpreadsheetApp.flush();
+    }
+    if(!matchesReadback())throw new Error('OPD register readback mismatch; nothing acknowledged');
+    receipts.push({id,digest:entry.digest});
+  }
+  return receipts;
 }
 function syncOpdRegister() { syncOpdRegister_(false); }
 function syncOpdRegister_(manual) {
@@ -113,45 +145,22 @@ function syncOpdRegister_(manual) {
   const lock=LockService.getScriptLock();if(manual){if(!lock.tryLock(1000))return;}else lock.waitLock(30000);
   try {
     const payload=opdExchange_(token,null,manual);
-    if(payload.version!==1||JSON.stringify(payload.headers)!==JSON.stringify(OPD_REGISTER_HEADERS)||!Array.isArray(payload.rows)||payload.rows.length>100)throw new Error('OPD register schema mismatch');
+    if(payload.version!==1||JSON.stringify(payload.headers)!==JSON.stringify(OPD_REGISTER_HEADERS)||!Array.isArray(payload.rows)||payload.rows.length>100||JSON.stringify(payload.rosterHeaders)!==JSON.stringify(OPD_LIST_HEADERS)||!Array.isArray(payload.rosterRows)||payload.rosterRows.length>100)throw new Error('OPD register schema mismatch; update Worker and script together');
     if(payload.rows.some(r=>!Array.isArray(r.values)||r.values.length!==8||r.values.some((v,i)=>i===5?!Number.isFinite(v):typeof v!=='string'||!v)||!/^[a-f0-9]{64}$/.test(r.digest)))throw new Error('Invalid OPD register payload');
+    if(payload.rosterRows.some(r=>!Array.isArray(r.values)||r.values.length!==11||r.values.some((v,i)=>i===5?!(v===''||Number.isFinite(v)):typeof v!=='string'||([0,1,6,7,9].includes(i)&&v===''))||!/^[a-f0-9]{64}$/.test(r.digest)))throw new Error('Invalid OPD patient list payload');
     if(manual){
-      if(payload.requestId===null&&payload.rows.length===0)return; // idle polling: no Sheet access, no logs
+      if(payload.requestId===null&&!payload.rows.length&&!payload.rosterRows.length)return;
       if(typeof payload.requestId!=='string'||!/^[a-f0-9-]{36}$/.test(payload.requestId))throw new Error('Unexpected manual request');
     }
-    if(!payload.rows.length){
-      if(manual){
-        const ack=opdExchange_(token,[],true,payload.requestId);
-        if(ack.ok!==true||ack.count!==0||typeof ack.complete!=='boolean')throw new Error('Manual OPD receipt not confirmed');
-        if(ack.complete)console.log('Manual OPD sync verified.');
-      }else console.log('OPD register is up to date.');
-      return;
+    if(!manual&&!payload.rows.length&&!payload.rosterRows.length){console.log('OPD lists are up to date.');return;}
+    let receipts=[],rosterReceipts=[];
+    if(payload.rows.length||payload.rosterRows.length){
+      const ss=SpreadsheetApp.openById(AASHRAY_SPREADSHEET);
+      receipts=writeOpdRows_(ss,OPD_REGISTER_TAB,OPD_REGISTER_HEADERS,payload.rows,7,false);
+      rosterReceipts=writeOpdRows_(ss,OPD_LIST_TAB,OPD_LIST_HEADERS,payload.rosterRows,9,true);
     }
-    const ss=SpreadsheetApp.openById(AASHRAY_SPREADSHEET);
-    let sheet=ss.getSheetByName(OPD_REGISTER_TAB);
-    if(!sheet){sheet=ss.insertSheet(OPD_REGISTER_TAB);sheet.getRange(1,1,1,8).setValues([OPD_REGISTER_HEADERS]);sheet.setFrozenRows(1);}
-    if(JSON.stringify(sheet.getRange(1,1,1,8).getDisplayValues()[0])!==JSON.stringify(OPD_REGISTER_HEADERS))throw new Error('OPD register headers changed');
-    const receipts=[];
-    for(const entry of payload.rows){
-      const row=entry.values,id=row[7],last=sheet.getLastRow();
-      const matches=last>1?sheet.getRange(2,8,last-1,1).createTextFinder(id).matchEntireCell(true).findAll():[];
-      if(matches.length>1)throw new Error('Duplicate OPD assessment row');
-      const index=matches.length?matches[0].getRow():last+1;
-      if(index>sheet.getMaxRows())sheet.insertRowsAfter(sheet.getMaxRows(),1);
-      const range=sheet.getRange(index,1,1,8);
-      if(!matches.length){
-        // Escape every text value; never interpret a name or diagnosis as a spreadsheet formula.
-        range.setNumberFormats([['@','@','@','@','@','0.##########','@','@']]);
-        range.setValues([row.map((v,i)=>i===5?v:"'"+v)]);
-        SpreadsheetApp.flush();
-      }
-      const actual=range.getValues()[0],shown=range.getDisplayValues()[0],formulas=range.getFormulas()[0];
-      if(formulas.some(Boolean)||row.some((v,i)=>i===5?actual[i]!==v:shown[i]!==v))throw new Error('OPD register readback mismatch; nothing acknowledged');
-      receipts.push({id,digest:entry.digest});
-    }
-    const ack=opdExchange_(token,receipts,manual,payload.requestId);
-    if(ack.ok!==true||ack.count!==receipts.length||(manual&&typeof ack.complete!=='boolean'))throw new Error('OPD receipt not confirmed');
-    console.log(receipts.length+' OPD assessment rows saved and verified.'+(manual?(ack.complete?' Manual sync complete.':' More records queued for retry.'):''));
-
+    const ack=opdExchange_(token,receipts,manual,payload.requestId,false,rosterReceipts);
+    if(ack.ok!==true||ack.count!==receipts.length||ack.rosterCount!==rosterReceipts.length||(manual&&typeof ack.complete!=='boolean'))throw new Error('OPD receipt not confirmed');
+    console.log(rosterReceipts.length+' OPD patient list rows and '+receipts.length+' assessment rows saved and verified.'+(manual?(ack.complete?' Manual sync complete.':' More records queued for retry.'):''));
   } finally {lock.releaseLock();}
 }

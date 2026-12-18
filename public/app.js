@@ -159,10 +159,10 @@ function wardOccupancyPercent(n,total){return Number.isFinite(n)&&Number.isFinit
 let opdAdding=false;
 function opdClosePanel(){
  if(!['Doctor','HOD'].includes(signedAccount?.role)||!opdClosure)return '';
- const {total,ready,enabled,manualSync}=opdClosure,queued=manualSync?.state==='pending',can=enabled&&total>0&&total===ready&&!opdClosing&&!opdSyncing;
+ const {total,ready,enabled,manualSync,namesSynced=0}=opdClosure,queued=manualSync?.state==='pending',can=enabled&&total>0&&total===ready&&!opdClosing&&!opdSyncing;
  const syncLabel=opdSyncing?'Requesting…':queued?'Sync queued…':'Sync now';
  const syncStatus=queued?'Manual sync queued. Waiting for Sheets verification.':manualSync?.state==='expired'?'Manual sync not verified. Retry or check Apps Script executions.':manualSync?.state==='completed'?'Last manual sync verified · '+summaryDay(manualSync.completedAt)+' '+datefmt(manualSync.completedAt):'';
- return '<div class="formrow opd-close-panel"><small>'+(!enabled?'OPD register sync not enabled':ready+'/'+total+' patients synced and ready to close')+'</small><div class="opd-sync-actions"><button type="button" onclick="requestManualOpdSync()"'+(enabled&&!queued&&!opdSyncing&&!opdClosing?'':' disabled')+'>'+syncLabel+'</button><button type="button" class="primary" onclick="closeOpdToday()"'+(can?'':' disabled')+'>Close OPD for Today</button></div>'+(syncStatus?'<small role="status">'+esc(syncStatus)+'</small>':'')+'</div>';
+ return '<div class="formrow opd-close-panel"><small>'+(!enabled?'OPD register sync not enabled':namesSynced+'/'+total+' patient names synced · '+ready+'/'+total+' ready to close')+'</small><div class="opd-sync-actions"><button type="button" onclick="requestManualOpdSync()"'+(enabled&&!queued&&!opdSyncing&&!opdClosing?'':' disabled')+'>'+syncLabel+'</button><button type="button" class="primary" onclick="closeOpdToday()"'+(can?'':' disabled')+'>Close OPD for Today</button></div>'+(syncStatus?'<small role="status">'+esc(syncStatus)+'</small>':'')+'</div>';
 }
 async function requestManualOpdSync(){
  const actor=signedAccount?.id;
