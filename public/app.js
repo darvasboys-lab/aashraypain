@@ -61,10 +61,14 @@ async function refreshShared(){if(refreshing||!canRefresh())return;refreshing=tr
 const daily=(id,r)=>records.filter(x=>x.id===id&&x.day===demoDay&&x.role===r).at(-1);
 const complete=(id,r)=>daily(id,r)?.state==='Completed';const patient=()=>patients.find(p=>p.id===pid)||archivedPatients.find(p=>p.id===pid);
 function roleChip(id,r){let x=daily(id,r),label=r==='Counsellor'?visitRoleLabel(r,[...patients,...archivedPatients].find(p=>p.id===id)?.ward):r;return x?.state==='Completed'?pill(r==='Doctor'?color(x.score):'gray',label+': '+(r==='Doctor'?x.score+'/'+(x.scale==='NIPS'?7:10):'Seen')):pill('gray',label+': '+(x?.state||'Pending'))}
-function hodWorkspaceTabs(account,current,busy=false){
- if(account?.role!=='HOD'||globalThis.AASHRAY_PREVIEW)return '';
- const labels=[['HOD','HOD'],['Doctor','Doctor'],['Counsellor','Counsellor'],['OT','OT']];
- return '<div class="hod-workspace-tabs" role="group" aria-label="HOD clinical workspace">'+labels.map(([r,label])=>`<button type="button" aria-pressed="${current===r}" class="${current===r?'active':''}" onclick="switchRole('${r}')" ${busy?'disabled':''}>${label}</button>`).join('')+'</div>';
+function hodWorkspaceState(account,current,busy=false){
+ const visible=account?.role==='HOD'&&!globalThis.AASHRAY_PREVIEW;
+ return {visible,value:visible&&[...roles,'HOD'].includes(current)?current:'HOD',disabled:!visible||busy};
+}
+function paintHodWorkspace(account=signedAccount){
+ const picker=document.querySelector('#hod-workspace');if(!picker)return;
+ const state=hodWorkspaceState(account,role,!!visit||screen==='register'||opdSyncing||opdClosing);
+ picker.hidden=!state.visible;picker.disabled=state.disabled;picker.value=state.value;picker.dataset.workspace=state.value;
 }
 function hodClinicalActions(p){
  if(signedAccount?.role!=='HOD'||globalThis.AASHRAY_PREVIEW||!p||p.dischargedAt)return '';
@@ -77,7 +81,8 @@ function beginHodVisit(id,r){
 function nav(){
  const el=document.querySelector('#tabs');
  document.title='AASHRAY | '+(signedAccount?staffRoleLabel(signedAccount)+(signedAccount.role==='HOD'&&role!=='HOD'?' · '+roleNames[role]:''):roleNames[role]); const profile=getProfile(); const caption=document.querySelector('#staff-caption');caption.textContent=profile.name?[formatStaffName(profile.name),signedAccount?.role==='Counsellor'?staffRoleLabel(signedAccount):profile.designation].filter(Boolean).join(' · '):'';if(signedAccount&&!globalThis.AASHRAY_PREVIEW&&profile.name)caption.insertAdjacentHTML('beforeend',' <span id="personal-presence">'+personalPresenceHtml()+'</span>');
- el.innerHTML=globalThis.AASHRAY_PREVIEW?`<div class="preview-tabs" aria-label="Demonstration roles">${['Doctor','OT','Counsellor','HOD','Resident'].map(r=>`<button type="button" aria-pressed="${r===role}" class="${r===role?'active':''}" onclick="switchRole('${r}')">${r==='OT'?'OT':r}</button>`).join('')}</div>`:hodWorkspaceTabs(signedAccount,role,!!visit||screen==='register'||opdSyncing||opdClosing);
+ el.innerHTML=globalThis.AASHRAY_PREVIEW?`<div class="preview-tabs" aria-label="Demonstration roles">${['Doctor','OT','Counsellor','HOD','Resident'].map(r=>`<button type="button" aria-pressed="${r===role}" class="${r===role?'active':''}" onclick="switchRole('${r}')">${r==='OT'?'OT':r}</button>`).join('')}</div>`:'';
+ paintHodWorkspace();
 }
 async function switchRole(r){
  if(!globalThis.AASHRAY_PREVIEW){
@@ -775,7 +780,7 @@ function rememberRole(r){if(!Object.hasOwn(roleNames,r))return;try{localStorage.
 let onboardingRole=entryRole==='Resident'?'Resident':rememberedRole()||entryRole||null;
 function chooseOnboardingRole(r){if(!Object.hasOwn(roleNames,r)||signedAccount)return;onboardingRole=r;rememberRole(r);signupMode=true;showLogin()}
 function changeOnboardingRole(){if(signedAccount)return;try{localStorage.removeItem(onboardingKey)}catch{}onboardingRole=null;signupMode=false;showLogin()}
-function showLogin(message='',notice=false){resetInbox();
+function showLogin(message='',notice=false){resetInbox();paintHodWorkspace(null);
  document.querySelector('.account-settings').hidden=true;paintReview();paintStaffAccounts();
  document.title='AASHRAY';
  const el=document.querySelector('#app');
