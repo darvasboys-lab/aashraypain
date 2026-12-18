@@ -62,7 +62,16 @@ export default {async scheduled(event,env){
  }
  if(req.method!=='POST')return json({error:'Not found'},404);
  const raw=await req.text();if(raw.length>16000)return json({error:'Request too large'},413);const b=JSON.parse(raw);
- if(account){b.role=account.role;b.staffName=account.name;b.designation=account.designation;}
+ if(account){
+  // Only HOD can choose a clinical workflow. The authenticated account remains the author.
+  b.role=account.role;b.staffName=account.name;b.designation=account.designation;
+  if(url.pathname==='/api/start'){
+   if(account.role==='HOD'){
+    if(!roles.includes(b.clinicalRole))return json({error:'Select Doctor, Counsellor or OT assessment'},400);
+    b.role=b.clinicalRole;
+   }else if(b.clinicalRole!=null&&b.clinicalRole!==account.role)return json({error:'Clinical workflow not authorized for this account'},403);
+  }
+ }
  if(['/api/hod-review','/api/hod-review/ack'].includes(url.pathname)){
   if(!account||account.role!=='HOD')return json({error:'HOD only'},403);
   const day=istDay(Date.now());
@@ -144,13 +153,13 @@ export default {async scheduled(event,env){
   if(!p||clean(b.name,100).toUpperCase().replace(/\s+/g,' ')!==p.name.toUpperCase().replace(/\s+/g,' ')||cr!==p.cr_last4)throw Error('Name and CR number do not match');
   const staffName=clean(b.staffName,100).toUpperCase(),designation=clean(b.designation,100);
   if(!staffName||!designation)throw Error('Enter name and designation in Settings first');
-  const id=crypto.randomUUID(),start=new Date().toISOString(),staff=staffName+' · '+designation+(account?'':' (self-reported demo '+b.role+')');
+  const id=crypto.randomUUID(),start=new Date().toISOString(),staff=staffName+' · '+designation+(account?.role==='HOD'?' · HOD account':account?'':' (self-reported demo '+b.role+')');
   await env.DB.batch([env.DB.prepare('INSERT INTO visits(id,admission_id,role,staff_id,started_at,staff_account_id) VALUES(?,?,?,?,?,?)').bind(id,p.id,b.role,staff,start,account?.id||null),env.DB.prepare('INSERT INTO audit_events VALUES(?,?,?,?,?)').bind(crypto.randomUUID(),id,'START',staff,start)]);
   return json({id,start});
  }
  if(url.pathname==='/api/finish'){
   const v=await env.DB.prepare('SELECT * FROM visits WHERE id=?').bind(b.visitId).first();if(!v||v.ended_at)return json({error:'Unknown or already completed visit'},409);
-  if(account&&(v.staff_account_id!==account.id||v.role!==account.role))return json({error:'Only the original assessor may finish this visit'},403);
+  if(account&&(v.staff_account_id!==account.id||(v.role!==account.role&&account.role!=='HOD')))return json({error:'Only the original assessor may finish this visit'},403);
    const admission=await env.DB.prepare('SELECT id,ward FROM admissions WHERE id=? AND discharged_at IS NULL').bind(v.admission_id).first();
    if(!admission)return json({error:'Patient discharged; assessment is closed'},409);
    if(!wardAllowed(account,admission.ward))return json({error:'Patient is outside your assigned counselling area'},403);
