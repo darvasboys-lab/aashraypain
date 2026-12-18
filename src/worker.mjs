@@ -1,3 +1,4 @@
+import {validateWardCounsellorDetails} from './counsellor-details.mjs';
 import {correctPatientDetails,releasePatientBed} from './patient-management.mjs';
 import {validateOpdRegister,opdStatus,closeOpd,opdExportRoute,requestOpdSync} from './opd-register.mjs';
 import {reportingRoute} from './reporting.mjs';
@@ -50,8 +51,9 @@ export default {async scheduled(event,env){
   const wards=await env.DB.prepare('SELECT name,display_name,bed_count,display_order FROM ward_catalog ORDER BY CASE WHEN name=\'OPD\' THEN 0 ELSE 1 END,display_order').all();
   const beds=await env.DB.prepare('SELECT b.ward,b.bed,b.cubicle,b.sort_index FROM ward_beds b JOIN ward_catalog w ON w.name=b.ward ORDER BY CASE WHEN w.name=\'OPD\' THEN 0 ELSE 1 END,w.display_order,b.sort_index').all();
   const opdRows=account&&['Counsellor','HOD'].includes(account.role)&&wardAllowed(account,'OPD')?(await env.DB.prepare('SELECT visit_id,parent_name,diagnosis,instrument,score FROM opd_register').all()).results:[];
-  const opdMap=new Map(opdRows.map(r=>[r.visit_id,r]));
-  for(const row of rows.results){const detail=opdMap.get(row.internalVisitId);delete row.internalVisitId;if(row.role==='Counsellor'&&detail)row.opdRegister={parentName:detail.parent_name,diagnosis:detail.diagnosis,instrument:detail.instrument,score:detail.score}}
+  const wardRows=account&&['Counsellor','HOD'].includes(account.role)&&(account.role==='HOD'||account.counsellorScope!=='OPD')?(await env.DB.prepare('SELECT visit_id,parent_name,diagnosis,instrument,score FROM ward_counsellor_details').all()).results:[];
+  const opdMap=new Map(opdRows.map(r=>[r.visit_id,r])),wardMap=new Map(wardRows.map(r=>[r.visit_id,r]));
+  for(const row of rows.results){const detail=opdMap.get(row.internalVisitId),wardDetail=wardMap.get(row.internalVisitId);delete row.internalVisitId;if(row.role==='Counsellor'&&detail)row.opdRegister={parentName:detail.parent_name,diagnosis:detail.diagnosis,instrument:detail.instrument,score:detail.score};if(row.role==='Counsellor'&&wardDetail)row.counsellorDetails={parentName:wardDetail.parent_name,diagnosis:wardDetail.diagnosis,instrument:wardDetail.instrument,score:wardDetail.score}}
   const visible=account?.role==='Resident'?rows.results.filter(r=>r.role==='Doctor').map(r=>({id:r.id,day:r.day,role:r.role,score:r.score,scale:r.scale,state:r.state,end:r.end})):legacy||account.role==='HOD'?rows.results:rows.results.filter(r=>r.role===account.role||r.role==='Doctor').map(r=>r.role===account.role?r:{id:r.id,day:r.day,role:r.role,score:r.score,scale:r.scale,state:r.state,staff:'',notes:'',plan:''});
   const archivedPatients=!legacy&&['Doctor','HOD'].includes(account.role)?(await env.DB.prepare("SELECT a.id,p.name,p.months,p.sex,p.cr_last4 AS crLast4,a.ward,a.bed,a.admitted_at AS admittedAt,a.discharged_at AS dischargedAt FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.discharged_at IS NOT NULL ORDER BY a.discharged_at DESC,a.id").all()).results:[];
   const scopedPatients=patients.results.filter(p=>wardAllowed(account,p.ward)).map(p=>account?.role==='Resident'?{id:p.id,name:p.name,ward:p.ward,bed:p.bed,months:p.months,sex:p.sex}:p);
@@ -154,6 +156,7 @@ export default {async scheduled(event,env){
    if(!wardAllowed(account,admission.ward))return json({error:'Patient is outside your assigned counselling area'},403);
   if(!states.includes(b.state))throw Error('Invalid outcome');let notes=clean(b.notes,4000);const plan=clean(b.plan,4000),done=b.state==='Completed';if((!done||v.role!=='Doctor')&&!notes)throw Error('Observations or reason required');
   const opdDetails=done&&v.role==='Counsellor'&&admission.ward==='OPD'?validateOpdRegister(b.opdRegister):null;
+  const wardDetails=done&&v.role==='Counsellor'&&admission.ward!=='OPD'?validateWardCounsellorDetails(b.counsellorDetails):null;
   const opdPatient=opdDetails?await env.DB.prepare('SELECT p.name FROM patients p JOIN admissions a ON a.patient_id=p.id WHERE a.id=?').bind(v.admission_id).first():null;
   const scored=done&&v.role==='Doctor';const scale=scored?b.scale:null;
   if(scored){const p=await env.DB.prepare('SELECT p.months FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.id=?').bind(v.admission_id).first();if(!p||!allowedScales(p.months).includes(scale))throw Error('Scale is not available for this age group');}
@@ -164,6 +167,7 @@ export default {async scheduled(event,env){
   const end=new Date().toISOString(),day=istDay(end);const auditId=crypto.randomUUID();
   const writes=[env.DB.prepare('UPDATE visits SET ended_at=?,day=?,state=?,scale=?,score=?,items=?,notes=?,plan=?,protocol_version=? WHERE id=? AND ended_at IS NULL').bind(end,day,b.state,scale,score,items,notes,plan,scored?'draft-pain-protocol-v1':formal.length?'draft-specialist-2026-12-15':null,v.id),env.DB.prepare('INSERT INTO audit_events SELECT ?,id,?,?,? FROM visits WHERE id=? AND changes()=1').bind(auditId,'FINISH',v.staff_id,end,v.id)];
   if(opdDetails)writes.push(env.DB.prepare('INSERT INTO opd_register(visit_id,patient_name,parent_name,diagnosis,instrument,score) SELECT ?,?,?,?,?,? WHERE changes()=1').bind(v.id,opdPatient.name,opdDetails.parentName,opdDetails.diagnosis,opdDetails.instrument,opdDetails.score));
+  if(wardDetails)writes.push(env.DB.prepare('INSERT INTO ward_counsellor_details(visit_id,parent_name,diagnosis,instrument,score) SELECT ?,?,?,?,? WHERE changes()=1').bind(v.id,wardDetails.parentName,wardDetails.diagnosis,wardDetails.instrument,wardDetails.score));
   const out=await env.DB.batch(writes);
   if(out[0].meta.changes!==1)return json({error:'Already completed'},409);return json({ok:true});
  }
