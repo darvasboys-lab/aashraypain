@@ -17,6 +17,7 @@ db.exec(readFileSync(new URL('../migrations/0015_fourth_floor_25_beds.sql',impor
 db.exec(readFileSync(new URL('../migrations/0016_timing_review_ack.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('../migrations/0017_resident_access.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('../migrations/0018_opd_register.sql',import.meta.url),'utf8'));
+db.exec(readFileSync(new URL('../migrations/0019_inpatient_detail_corrections.sql',import.meta.url),'utf8'));
 const DB={prepare(sql){const make=(args=[])=>({bind(...a){return make(a)},async all(){return {results:db.prepare(sql).all(...args)}},async first(){return db.prepare(sql).get(...args)},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}});return make()},async batch(stmts){db.exec('BEGIN');try{let out=[];for(const s of stmts)out.push(await s.run());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
 const env={DB,TEST_LEGACY_API:'1'};async function request(path,body,host='localhost:8787',origin='http://localhost:8787'){return worker.fetch(new Request('http://'+host+'/api/'+path,body?{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}:{}),env)}
 test('scoring boundaries and incomplete items',()=>{assert.equal(painScore('NIPS',{0:1,1:2,2:1,3:1,4:1,5:1},null),7);assert.equal(painScore('FLACC',{0:2,1:2,2:2,3:2,4:2},null),10);assert.equal(painScore('NRS',{},0),0);assert.throws(()=>painScore('FPS-R',{},3));assert.throws(()=>painScore('FLACC',{0:0},null));assert.throws(()=>painScore('NIPS',{0:2,1:2,2:1,3:1,4:1,5:1},null));assert.equal(istDay('2026-12-15T19:00:00Z'),'2026-12-16')});
@@ -95,10 +96,10 @@ test('discharge frees bed, preserves admission history, requires authorized role
  const v=await (await call('start',begin,cookies.Doctor)).json();
  assert.equal((await call('finish',{visitId:v.id,state:'Completed',scale:'NRS',items:{},direct:2,notes:'Sample',plan:''},cookies.Doctor)).status,200);
  const unfinished=await (await call('start',begin,cookies.Doctor)).json();
- assert.equal((await call('discharge',{id,crLast4:'9876'},cookies.OT)).status,403);
- assert.equal((await call('discharge',{id,crLast4:'0000'},cookies.Doctor)).status,409);
- assert.equal((await call('discharge',{id,crLast4:'9876'},cookies.Doctor)).status,200);
- assert.equal((await call('discharge',{id,crLast4:'9876'},cookies.Doctor)).status,409);
+ assert.equal((await call('discharge',{id,crLast4:'9876'},cookies.OT)).status,400);
+ assert.equal((await call('discharge',{id,crLast4:'0000',confirmedDischarge:true},cookies.Doctor)).status,409);
+ assert.equal((await call('discharge',{id,crLast4:'9876',confirmedDischarge:true},cookies.OT)).status,200);
+ assert.equal((await call('discharge',{id,crLast4:'9876',confirmedDischarge:true},cookies.Doctor)).status,409);
  assert.equal((await call('start',begin,cookies.Doctor)).status,400);
  assert.equal((await call('finish',{visitId:unfinished.id,state:'Completed',scale:'NRS',items:{},direct:1,notes:'',plan:''},cookies.Doctor)).status,409);
  const data=await (await call('data',null,cookies.Doctor)).json();
@@ -117,7 +118,7 @@ test('HOD purge removes only the authorized discharged record and leaves a non-i
  const call=(path,body,cookie='')=>worker.fetch(new Request(base+'/api/'+path,{method:'POST',headers:{Origin:base,'Content-Type':'application/json',Cookie:cookie,'CF-Connecting-IP':'192.0.2.99'},body:JSON.stringify(body)}),henv);
  const cookies={};for(const [username,role] of [['purgehod','HOD'],['purgedoc','Doctor']]){assert.equal((await call('auth/signup',{username,pin:'0042',role,name:'TEST '+role,designation:role})).status,201);db.prepare("UPDATE staff_accounts SET status='approved' WHERE username=?").run(username);const l=await call('auth/login',{username,pin:'0042'});assert.equal(l.status,200);cookies[role]=l.headers.get('Set-Cookie').split(';')[0];}
  const bed=db.prepare("SELECT b.ward,b.bed FROM ward_beds b WHERE NOT EXISTS(SELECT 1 FROM admissions a WHERE a.ward=b.ward AND a.bed=b.bed AND a.discharged_at IS NULL) LIMIT 1").get();const reg={...bed,name:'PURGE TEST',crLast4:'0042',months:120,sex:'M'};const r=await call('register',reg,cookies.Doctor);assert.equal(r.status,201);const {id}=await r.json();const p=db.prepare('SELECT patient_id FROM admissions WHERE id=?').get(id).patient_id;const v=await (await call('start',{id,name:reg.name,crLast4:reg.crLast4},cookies.Doctor)).json();assert.equal((await call('finish',{visitId:v.id,state:'Completed',scale:'NRS',items:{},direct:1,notes:'Sample',plan:''},cookies.Doctor)).status,200);
- const q={id,crLast4:'0042',confirmation:'DELETE',authorized:true};assert.equal((await call('purge-discharged',q,cookies.HOD)).status,409);assert.equal((await call('discharge',{id,crLast4:'0042'},cookies.Doctor)).status,200);assert.equal((await call('purge-discharged',q,cookies.Doctor)).status,403);assert.equal((await call('purge-discharged',{...q,authorized:false},cookies.HOD)).status,400);assert.equal((await call('purge-discharged',{...q,crLast4:'9998'},cookies.HOD)).status,409);
+ const q={id,crLast4:'0042',confirmation:'DELETE',authorized:true};assert.equal((await call('purge-discharged',q,cookies.HOD)).status,409);assert.equal((await call('discharge',{id,crLast4:'0042',confirmedDischarge:true},cookies.Doctor)).status,200);assert.equal((await call('purge-discharged',q,cookies.Doctor)).status,403);assert.equal((await call('purge-discharged',{...q,authorized:false},cookies.HOD)).status,400);assert.equal((await call('purge-discharged',{...q,crLast4:'9998'},cookies.HOD)).status,409);
  assert.throws(()=>db.prepare('DELETE FROM visits WHERE id=?').run(v.id));assert.equal((await call('purge-discharged',q,cookies.HOD)).status,200);for(const [table,col,value] of [['patients','id',p],['admissions','id',id],['admission_registration','admission_id',id],['visits','admission_id',id],['audit_events','visit_id',v.id]])assert.equal(db.prepare('SELECT COUNT(*) n FROM '+table+' WHERE '+col+'=?').get(value).n,0,table);assert.equal(db.prepare('SELECT COUNT(*) n FROM patient_purge_requests').get().n,0);assert.equal(db.prepare('SELECT COUNT(*) n FROM patient_purge_log').get().n,1);assert.throws(()=>db.exec('DELETE FROM patient_purge_log'));assert.ok(db.prepare("SELECT id FROM patients WHERE id='DEMO-1001'").get());assert.equal((await call('purge-discharged',q,cookies.HOD)).status,409);
 });
 
@@ -188,7 +189,7 @@ test('resident requires HOD approval and cannot mutate or access private clinica
  const data=await (await call('data',null,rc)).json();assert.ok(data.patients.length);assert.deepEqual(data.archivedPatients,[]);
  assert.ok(data.patients.every(p=>!('crLast4' in p)));
  assert.ok(data.records.every(r=>r.role==='Doctor'&&!('notes' in r)&&!('plan' in r)&&!('items' in r)&&!('staff' in r)));
- for(const path of ['register','start','finish','discharge','purge-discharged','opd/add-slot','opd/close','hod-review','hod-review/ack','auth/staff','auth/staff-action','auth/messages/contacts','auth/messages/send']){
+ for(const path of ['register','start','finish','patient/edit','discharge','purge-discharged','opd/add-slot','opd/close','hod-review','hod-review/ack','auth/staff','auth/staff-action','auth/messages/contacts','auth/messages/send']){
   assert.equal((await call(path,{role:'HOD',id},rc)).status,403,path);
  }
  assert.equal((await call('auth/presence',{},rc)).status,200);
@@ -197,3 +198,89 @@ test('resident requires HOD approval and cannot mutate or access private clinica
  assert.equal((await call('auth/login',{username:'residentuser',pin:'0123'})).status,403);
 });
 
+
+test('inpatient corrections and confirmed bed release work for all approved clinical roles with audit and ward boundaries',async()=>{
+ const base='https://pgich-aashray-staff.example.workers.dev',henv={...env,AASHRAY_HOSTED_DEMO:'1',STAFF_AUTH_KEY:'8'.repeat(64)};
+ const call=(path,body,cookie='')=>worker.fetch(new Request(base+'/api/'+path,{method:body?'POST':'GET',headers:{Origin:base,'Content-Type':'application/json',Cookie:cookie,'CF-Connecting-IP':'192.0.2.211'},...(body?{body:JSON.stringify(body)}:{})}),henv);
+ const cookies={},actors={};
+ for(const [label,role,scope] of [['doc','Doctor',null],['ward','Counsellor','Ward'],['ot','OT',null],['hod','HOD',null],['opd','Counsellor','OPD']]){
+  const username='edit'+label;
+  assert.equal((await call('auth/signup',{username,pin:'1234',role,counsellorScope:scope,name:'SAMPLE '+label,designation:role})).status,201);
+  db.prepare("UPDATE staff_accounts SET status='approved' WHERE username=?").run(username);
+  actors[label]=db.prepare('SELECT id FROM staff_accounts WHERE username=?').get(username).id;
+  const login=await call('auth/login',{username,pin:'1234'});assert.equal(login.status,200);cookies[label]=login.headers.get('Set-Cookie').split(';')[0];
+ }
+ const beds=db.prepare("SELECT b.bed FROM ward_beds b WHERE b.ward='PHO Ward' AND NOT EXISTS(SELECT 1 FROM admissions a WHERE a.ward=b.ward AND a.bed=b.bed AND a.discharged_at IS NULL) LIMIT 4").all();
+ assert.equal(beds.length,4);
+ const fresh={name:'SYNTHETIC FIRST',crLast4:'0073',months:120,sex:'F'};
+ const rr=await call('register',{...fresh,ward:'PHO Ward',bed:beds[0].bed},cookies.ward);assert.equal(rr.status,201);const {id}=await rr.json();
+ const next={name:'SYNTHETIC OTHER',crLast4:'0074',months:120,sex:'M'};
+ const regOther=await call('register',{...next,ward:'PHO Ward',bed:beds[1].bed},cookies.ot);assert.equal(regOther.status,201);const otherId=(await regOther.json()).id;
+ const v=await (await call('start',{id,name:fresh.name,crLast4:fresh.crLast4},cookies.doc)).json();
+ assert.equal((await call('finish',{visitId:v.id,state:'Completed',scale:'NRS',items:{},direct:2,notes:'Synthetic',plan:''},cookies.doc)).status,200);
+ const oldVisit=db.prepare('SELECT * FROM visits WHERE id=?').get(v.id);
+ const patch=(previous,details)=>({id,previous,details,reason:'Synthetic correction',confirmCr:previous.crLast4,samePatient:true});
+ const first={...fresh,name:'SYNTHETIC CORRECTED',months:121};
+ assert.equal((await call('patient/edit',patch(fresh,first))).status,401);
+ assert.equal((await call('patient/edit',patch(fresh,first),cookies.opd)).status,403);
+ assert.equal((await call('patient/edit',{...patch(fresh,first),samePatient:false},cookies.ward)).status,400);
+ assert.equal((await call('patient/edit',{...patch(fresh,first),confirmCr:'9999'},cookies.ward)).status,409);
+ assert.equal((await call('patient/edit',patch(fresh,next),cookies.ward)).status,409);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM patient_detail_corrections WHERE admission_id=?').get(id).n,0);
+ assert.equal((await call('patient/edit',patch(fresh,first),cookies.ward)).status,200);
+ // Race/stale payload and no-op checks.
+ assert.equal((await call('patient/edit',patch(fresh,{...fresh,name:'STALE'}),cookies.doc)).status,409);
+ assert.equal((await call('patient/edit',patch(first,first),cookies.doc)).status,400);
+ const second={...first,sex:'M'};
+ assert.equal((await call('patient/edit',patch(first,second),cookies.ot)).status,200);
+ const third={...second,crLast4:'0075'};
+ assert.equal((await call('patient/edit',patch(second,third),cookies.doc)).status,200);
+ const fourth={...third,name:'SYNTHETIC FINAL'};
+ assert.equal((await call('patient/edit',patch(third,fourth),cookies.hod)).status,200);
+ const audit=db.prepare('SELECT actor,old_name,new_name,old_cr,new_cr,reason FROM patient_detail_corrections WHERE admission_id=? ORDER BY rowid').all(id);
+ assert.deepEqual(audit.map(x=>x.actor),[actors.ward,actors.ot,actors.doc,actors.hod]);
+ assert.equal(audit[0].old_name,fresh.name);assert.equal(audit.at(-1).new_name,fourth.name);assert.equal(audit[2].new_cr,'0075');
+ assert.throws(()=>db.prepare("UPDATE patient_detail_corrections SET reason='changed' WHERE admission_id=?").run(id));
+ assert.throws(()=>db.prepare('DELETE FROM patient_detail_corrections WHERE admission_id=?').run(id));
+ assert.deepEqual(db.prepare('SELECT * FROM visits WHERE id=?').get(v.id),oldVisit);
+ const updated=(await (await call('data',null,cookies.ward)).json()).patients.find(p=>p.id===id);
+ for(const key of ['name','crLast4','months','sex'])assert.equal(updated[key],fourth[key]);
+ const close={id,crLast4:fourth.crLast4,confirmedDischarge:true};
+ assert.equal((await call('discharge',close,cookies.opd)).status,403);
+ assert.equal((await call('discharge',{...close,confirmedDischarge:false},cookies.ward)).status,400);
+ assert.equal((await call('discharge',{...close,crLast4:fresh.crLast4},cookies.ward)).status,409);
+ assert.equal((await call('discharge',close,cookies.ward)).status,200);
+ assert.equal(db.prepare('SELECT discharged_by FROM admissions WHERE id=?').get(id).discharged_by,actors.ward);
+ assert.equal((await call('patient/edit',patch(fourth,{...fourth,name:'ARCHIVED'}),cookies.ward)).status,409);
+ const replacement=await call('register',{...fresh,name:'SYNTHETIC REPLACEMENT',crLast4:'0076',ward:'PHO Ward',bed:beds[0].bed},cookies.ward);
+ assert.equal(replacement.status,201);const newId=(await replacement.json()).id;assert.notEqual(newId,id);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM visits WHERE admission_id=?').get(newId).n,0);
+ assert.deepEqual(db.prepare('SELECT * FROM visits WHERE id=?').get(v.id),oldVisit);
+ assert.equal((await call('discharge',{id:otherId,crLast4:next.crLast4,confirmedDischarge:true},cookies.ot)).status,200);
+ const regDoc=await call('register',{...fresh,name:'SYNTHETIC DOC',crLast4:'0077',ward:'PHO Ward',bed:beds[2].bed},cookies.doc);
+ assert.equal(regDoc.status,201);assert.equal((await call('discharge',{id:(await regDoc.json()).id,crLast4:'0077',confirmedDischarge:true},cookies.doc)).status,200);
+ const opd=(await (await call('data',null,cookies.hod)).json()).patients.find(p=>p.ward==='OPD');assert.ok(opd);
+ const opc={...patch(opd,{...opd,name:'OPD CHANGE'}),id:opd.id};
+ for(const r of ['ward','opd','ot','doc','hod'])assert.equal((await call('patient/edit',opc,cookies[r])).status,403);
+ for(const r of ['ward','opd','ot'])assert.equal((await call('discharge',{id:opd.id,crLast4:opd.crLast4,confirmedDischarge:true},cookies[r])).status,403);
+ // Retention-authorized HOD purge removes the correction audit as part of the existing purge.
+ const purge={id,crLast4:fourth.crLast4,confirmation:'DELETE',authorized:true};
+ assert.equal((await call('purge-discharged',purge,cookies.ward)).status,403);
+ assert.equal((await call('purge-discharged',purge,cookies.hod)).status,200);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM patient_detail_corrections WHERE admission_id=?').get(id).n,0);
+});
+test('UI exposes correction and release buttons to inpatient care team only',()=>{
+ const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),prefix=source.slice(0,source.indexOf("document.querySelector('#inbox-dialog').addEventListener"));
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const check=(a,p)=>runInNewContext(prefix+';signedAccount=a;[canManageInpatient(p),canDischarge(p),patientEditButton(p),dischargeButton(p)]',{location:{pathname:'/'},localStorage:{getItem:()=>null},a,p});
+ const p={id:'p',ward:'PHO Ward',dischargedAt:null};
+ for(const r of ['Doctor','Counsellor','OT','HOD']){
+  const x=check({role:r,counsellorScope:r==='Counsellor'?'Ward':null},p);
+  assert.equal(x[0],true);assert.equal(x[1],true);assert.match(x[2],/Edit patient details/);assert.match(x[3],/Release bed/);
+ }
+ for(const a of [{role:'Counsellor',counsellorScope:'OPD'},{role:'Resident'}]){const x=check(a,p);assert.equal(x[0],false);assert.equal(x[1],false)}
+ assert.equal(check({role:'Doctor'},{...p,ward:'OPD'})[0],false);
+ assert.equal(check({role:'OT'},{...p,ward:'OPD'})[1],false);
+ assert.equal(check({role:'HOD'},{...p,dischargedAt:'2026-12-18T00:00:00Z'})[0],false);
+ assert.match(html,/id="edit-same-patient" type="checkbox" required/);assert.match(html,/id="discharge-confirmed" type="checkbox"/);
+});
