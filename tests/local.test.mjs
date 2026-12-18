@@ -406,6 +406,10 @@ test('HOD header workspace dropdown is account-gated, has HOD default, and stays
  assert.match(html,/<div class="header-actions"><select id="hod-workspace"[^>]* hidden><option value="HOD" selected>HOD/);
  for(const r of ['Doctor','Counsellor','OT'])assert.ok(html.includes('<option value="'+r+'">'+r+'</option>'));
  assert.doesNotMatch(source,/hodWorkspaceTabs/);assert.doesNotMatch(css,/\.hod-workspace-tabs/);
+ assert.match(css,/\.header-line:has\(#hod-workspace:not\(\[hidden\]\)\) \.header-actions\{flex:1 0 100%;width:100%;max-width:100%;margin-left:0;gap:5px\}/);
+ assert.match(css,/\.header-actions \.hod-workspace-select\{flex:1 1 0;width:0;min-width:0;/);
+ assert.match(css,/\.hod-workspace-select:focus-visible\{outline:2px solid #[a-f0-9]+;outline-offset:-2px\}/);
+
  const check=(account,current,busy)=>JSON.parse(runInNewContext(prefix+';JSON.stringify(hodWorkspaceState(account,current,busy))',{...ctx,account,current,busy}));
  const hod={role:'HOD',id:'hod'};
  assert.deepEqual(check(hod,'HOD',false),{visible:true,value:'HOD',disabled:false});
