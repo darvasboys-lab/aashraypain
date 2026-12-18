@@ -1,7 +1,7 @@
 
 'use strict';
 const roles=['Doctor','Counsellor','OT'], titles={Doctor:'Pain & comfort',Counsellor:'Psychosocial',OT:'Functional status'}; let demoDay='';
-let opdClosure=null,opdClosing=false;
+let opdClosure=null,opdClosing=false,opdSyncing=false;
 let patients=[], archivedPatients=[], wards=[], beds=[], registrationBed=null, bedDirectoryWard=null, lastSnapshot='', refreshing=false, afterProfileSave=null;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const datefmt=t=>new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).format(new Date(t));
@@ -159,12 +159,26 @@ function wardOccupancyPercent(n,total){return Number.isFinite(n)&&Number.isFinit
 let opdAdding=false;
 function opdClosePanel(){
  if(!['Doctor','HOD'].includes(signedAccount?.role)||!opdClosure)return '';
- const {total,ready,enabled}=opdClosure,can=enabled&&total>0&&total===ready&&!opdClosing;
- return '<div class="formrow"><small>'+(!enabled?'OPD register sync not enabled':ready+'/'+total+' patients synced and ready to close')+'</small><button type="button" class="primary" onclick="closeOpdToday()"'+(can?'':' disabled')+'>Close OPD for Today</button></div>';
+ const {total,ready,enabled,manualSync}=opdClosure,queued=manualSync?.state==='pending',can=enabled&&total>0&&total===ready&&!opdClosing&&!opdSyncing;
+ const syncLabel=opdSyncing?'Requesting…':queued?'Sync queued…':'Sync now';
+ const syncStatus=queued?'Manual sync queued. Waiting for Sheets verification.':manualSync?.state==='expired'?'Manual sync not verified. Retry or check Apps Script executions.':manualSync?.state==='completed'?'Last manual sync verified · '+summaryDay(manualSync.completedAt)+' '+datefmt(manualSync.completedAt):'';
+ return '<div class="formrow opd-close-panel"><small>'+(!enabled?'OPD register sync not enabled':ready+'/'+total+' patients synced and ready to close')+'</small><div class="opd-sync-actions"><button type="button" onclick="requestManualOpdSync()"'+(enabled&&!queued&&!opdSyncing&&!opdClosing?'':' disabled')+'>'+syncLabel+'</button><button type="button" class="primary" onclick="closeOpdToday()"'+(can?'':' disabled')+'>Close OPD for Today</button></div>'+(syncStatus?'<small role="status">'+esc(syncStatus)+'</small>':'')+'</div>';
+}
+async function requestManualOpdSync(){
+ const actor=signedAccount?.id;
+ if(opdSyncing||opdClosing||!opdClosure?.enabled||opdClosure.manualSync?.state==='pending'||!['Doctor','HOD'].includes(signedAccount?.role))return;
+ opdSyncing=true;render();
+ try{
+  const out=await api('opd/request-sync',{});
+  if(signedAccount?.id!==actor)return;
+  opdClosure={...opdClosure,manualSync:out.manualSync};
+  try{await load()}catch{}
+ }catch(e){if(signedAccount?.id===actor)alert(e.message)}
+ finally{opdSyncing=false;if(signedAccount?.id===actor&&screen==='list')render()}
 }
 async function closeOpdToday(){
  const status=opdClosure,actor=signedAccount?.id;
- if(opdClosing||!status?.enabled||!status.total||status.total!==status.ready||!['Doctor','HOD'].includes(signedAccount?.role))return;
+ if(opdClosing||opdSyncing||!status?.enabled||!status.total||status.total!==status.ready||!['Doctor','HOD'].includes(signedAccount?.role))return;
  if(!confirm('Close '+status.total+' synced OPD records and free their slots? Patient assessments will remain in history.'))return;
  opdClosing=true;render();
  try{const out=await api('opd/close',{expected:status.total,confirmation:'CLOSE OPD'});if(signedAccount?.id!==actor)return;await load();if(signedAccount?.id===actor){bedDirectoryWard='OPD';screen='list';render();alert(out.closed+' OPD records closed. History preserved.')}}catch(e){if(signedAccount?.id===actor){alert(e.message);try{await load()}catch{}}}finally{opdClosing=false;if(signedAccount?.id===actor&&screen==='list')render()}
