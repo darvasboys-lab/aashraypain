@@ -18,6 +18,7 @@ db.exec(readFileSync(new URL('../migrations/0016_timing_review_ack.sql',import.m
 db.exec(readFileSync(new URL('../migrations/0017_resident_access.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('../migrations/0018_opd_register.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('../migrations/0019_inpatient_detail_corrections.sql',import.meta.url),'utf8'));
+db.exec(readFileSync(new URL('../migrations/0020_opd_manual_sync.sql',import.meta.url),'utf8'));
 const DB={prepare(sql){const make=(args=[])=>({bind(...a){return make(a)},async all(){return {results:db.prepare(sql).all(...args)}},async first(){return db.prepare(sql).get(...args)},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}});return make()},async batch(stmts){db.exec('BEGIN');try{let out=[];for(const s of stmts)out.push(await s.run());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
 const env={DB,TEST_LEGACY_API:'1'};async function request(path,body,host='localhost:8787',origin='http://localhost:8787'){return worker.fetch(new Request('http://'+host+'/api/'+path,body?{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}:{}),env)}
 test('scoring boundaries and incomplete items',()=>{assert.equal(painScore('NIPS',{0:1,1:2,2:1,3:1,4:1,5:1},null),7);assert.equal(painScore('FLACC',{0:2,1:2,2:2,3:2,4:2},null),10);assert.equal(painScore('NRS',{},0),0);assert.throws(()=>painScore('FPS-R',{},3));assert.throws(()=>painScore('FLACC',{0:0},null));assert.throws(()=>painScore('NIPS',{0:2,1:2,2:1,3:1,4:1,5:1},null));assert.equal(istDay('2026-12-15T19:00:00Z'),'2026-12-16')});
@@ -154,6 +155,13 @@ test('assigned counsellors have separate authenticated data and write access; HO
  assert.equal(db.prepare('SELECT score FROM opd_register WHERE visit_id=?').get(v.id).score,4);
  assert.equal((await call('opd/close',{expected:1,confirmation:'CLOSE OPD'},cookies.scopeopd)).status,403);
  assert.equal((await call('opd/close',{expected:1,confirmation:'CLOSE OPD'},cookies.scopehod)).status,409);
+ assert.equal((await call('opd/request-sync',{},cookies.scopeopd)).status,403);
+ assert.equal((await call('opd/request-sync',{},cookies.scopehod)).status,409);
+ henv.AASHRAY_OPD_EXPORT_TOKEN='d'.repeat(64);
+ assert.equal((await call('opd/request-sync',{},cookies.scopehod)).status,202);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM opd_manual_sync_requests WHERE requested_by=?').get(ids.scopehod).n,1);
+ assert.equal((await call('opd/request-sync',{},cookies.scopeward)).status,403);
+ delete henv.AASHRAY_OPD_EXPORT_TOKEN;
 
  const before=db.prepare('SELECT role,staff_account_id,ended_at FROM visits WHERE id=?').get(v.id);
  assert.equal((await call('auth/staff-scope',{id:ids.scopeopd,scope:'Ward'},cookies.scopehod)).status,200);
@@ -189,7 +197,7 @@ test('resident requires HOD approval and cannot mutate or access private clinica
  const data=await (await call('data',null,rc)).json();assert.ok(data.patients.length);assert.deepEqual(data.archivedPatients,[]);
  assert.ok(data.patients.every(p=>!('crLast4' in p)));
  assert.ok(data.records.every(r=>r.role==='Doctor'&&!('notes' in r)&&!('plan' in r)&&!('items' in r)&&!('staff' in r)));
- for(const path of ['register','start','finish','patient/edit','discharge','purge-discharged','opd/add-slot','opd/close','hod-review','hod-review/ack','auth/staff','auth/staff-action','auth/messages/contacts','auth/messages/send']){
+ for(const path of ['register','start','finish','patient/edit','discharge','purge-discharged','opd/add-slot','opd/close','opd/request-sync','hod-review','hod-review/ack','auth/staff','auth/staff-action','auth/messages/contacts','auth/messages/send']){
   assert.equal((await call(path,{role:'HOD',id},rc)).status,403,path);
  }
  assert.equal((await call('auth/presence',{},rc)).status,200);
@@ -283,4 +291,16 @@ test('UI exposes correction and release buttons to inpatient care team only',()=
  assert.equal(check({role:'OT'},{...p,ward:'OPD'})[1],false);
  assert.equal(check({role:'HOD'},{...p,dischargedAt:'2026-12-18T00:00:00Z'})[0],false);
  assert.match(html,/id="edit-same-patient" type="checkbox" required/);assert.match(html,/id="discharge-confirmed" type="checkbox"/);
+});
+test('manual sync button is alongside verified close action with pending state and matching role gate',()=>{
+ const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),prefix=source.slice(0,source.indexOf("document.querySelector('#inbox-dialog').addEventListener"));
+ const check=(a,inputStatus)=>runInNewContext(prefix+';signedAccount=a;opdClosure=inputStatus;opdClosePanel()',{location:{pathname:'/'},localStorage:{getItem:()=>null},a,inputStatus});
+ const status={enabled:true,total:3,ready:1,manualSync:null};
+ const doc=check({role:'Doctor'},status);
+ assert.match(doc,/opd-sync-actions/);assert.match(doc,/requestManualOpdSync\(\)">Sync now/);assert.match(doc,/closeOpdToday\(\)" disabled>Close OPD for Today/);
+ const queued=check({role:'HOD'},{...status,manualSync:{state:'pending'}});
+ assert.match(queued,/requestManualOpdSync\(\)" disabled>Sync queued/);
+ assert.match(queued,/Waiting for Sheets verification/);
+ const ready=check({role:'HOD'},{...status,ready:3});assert.match(ready,/closeOpdToday\(\)">Close OPD for Today/);
+ assert.equal(check({role:'Counsellor'},status),'');
 });
