@@ -536,3 +536,13 @@ button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 
 /* V0.5.53 — quiet developer row and documented pain improvement */
 .analysis-developer-note{color:#778596;font-size:11px;text-align:right;flex-shrink:0}.analysis-staff-title small.analysis-pain-improved{color:#197647;font-weight:650;margin-top:4px}.analysis-card select[aria-label="Filter children"]{max-width:min(52%,190px)}
+
+/* Confirmed inpatient management actions */
+.occupied-actions:has(.patient-edit-button){grid-template-columns:repeat(2,minmax(0,1fr))}
+.occupied-actions:has(.patient-edit-button) .primary{grid-column:1/-1}
+.occupied-actions .patient-edit-button{width:100%;min-height:48px;margin:0;font-size:14px;white-space:normal}
+#patient-edit-dialog{width:min(94vw,460px);max-height:88vh;max-height:88dvh;overflow:auto;overscroll-behavior:contain}
+#patient-edit-dialog h2{margin-bottom:8px}
+#patient-edit-dialog .age-entry>div{flex:1;min-width:0}
+#patient-edit-dialog .summary-discharge-option input,#discharge-dialog .summary-discharge-option input{flex-shrink:0;min-height:0;width:20px;height:20px}
+#discharge-confirmation-label[hidden]{display:none}
