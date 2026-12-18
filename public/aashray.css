@@ -550,3 +550,12 @@ button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 .opd-sync-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);gap:8px;align-items:stretch}
 .opd-sync-actions>button{min-width:0;min-height:48px;width:100%;margin:0;padding:8px;white-space:normal;font-size:13px}
 .opd-close-panel>small{display:block;margin:4px 0}
+
+
+/* HOD remains authenticated as HOD while choosing a clinical workflow. */
+.hod-workspace-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:4px;margin:0 0 12px;border:1px solid #d5dce6;border-radius:15px;background:rgba(255,255,255,.62);box-shadow:0 2px 7px #263e5910}
+.hod-workspace-tabs button{min-width:0;padding:8px 2px;font-size:clamp(11px,3vw,14px);font-weight:650;white-space:nowrap;border-radius:11px;border:0;background:transparent;color:#53657b;box-shadow:none}
+.hod-workspace-tabs button.active{background:#fff;color:#193b62;box-shadow:0 1px 5px #234f7330}
+.hod-workspace-tabs button:disabled{opacity:.65;cursor:default}
+.hod-clinical-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}
+.hod-clinical-actions button{min-width:0;white-space:normal;font-size:13px;line-height:1.25;padding:10px 5px}
