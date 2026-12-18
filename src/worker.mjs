@@ -1,5 +1,5 @@
 import {correctPatientDetails,releasePatientBed} from './patient-management.mjs';
-import {validateOpdRegister,opdStatus,closeOpd,opdExportRoute} from './opd-register.mjs';
+import {validateOpdRegister,opdStatus,closeOpd,opdExportRoute,requestOpdSync} from './opd-register.mjs';
 import {reportingRoute} from './reporting.mjs';
 import {dailySheets} from './daily-sheets.mjs';
 import {specialist} from '../public/specialist.mjs';
@@ -76,6 +76,10 @@ export default {async scheduled(event,env){
   const reviewed=await env.DB.prepare("SELECT pattern_key,acknowledged_at FROM timing_review_ack WHERE hod_id=? AND day=?").bind(account.id,day).all();
   const ack=new Map(reviewed.results.map(r=>[r.pattern_key,r.acknowledged_at]));
   return json({day,seconds:REVIEW_SECONDS,count:REVIEW_COUNT,alerts:alerts.map(g=>({...g,acknowledgedAt:ack.get(g.patternKey)||null}))});
+ }
+ if(url.pathname==='/api/opd/request-sync'){
+  if(!account||!['Doctor','HOD'].includes(account.role))return json({error:'Doctor or HOD only'},403);
+  return await requestOpdSync(env,account.id);
  }
  if(url.pathname==='/api/opd/close'){
   if(!account||!['Doctor','HOD'].includes(account.role))return json({error:'Doctor or HOD only'},403);
