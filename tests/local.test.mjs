@@ -474,7 +474,24 @@ test('HOD Smart Analysis charts count only documented observations; no pending o
  assert.match(result.empty,/No assessed patients on this date/);
  assert.match(result.empty,/No comparable pain scores on this date/);
  assert.doesNotMatch(result.empty,/conic-gradient/);
- const render=source.slice(source.indexOf('function renderProgress('),source.indexOf('async function api('));
- assert.equal(runInNewContext(render+';renderProgress([])',{role:'HOD'}),'');
- assert.equal(runInNewContext(render+';renderProgress([])',{role:'Counsellor',doctorOverviewEnabled:()=>false,progressLine:()=>'<div>Daily progress</div>'}),'<div class="daily-progress"><div>Daily progress</div></div>');
+});
+
+test('HOD home retains five progress bars and counts, hiding percentage labels only',()=>{
+ const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const code=source.slice(source.indexOf('function progressLine('),source.indexOf('function doctorOverviewEnabled('))+source.slice(source.indexOf('function hodProgressGroups('),source.indexOf('async function api('));
+ const ps=[{id:'opd',ward:'OPD'},{id:'ward1',ward:'PHO'},{id:'ward2',ward:'BMT'}];
+ const ctx={ps,role:'HOD',roles:['Doctor','Counsellor','OT'],esc:String,rolePresenceHtml:label=>'<i data-role="'+label+'"></i>',complete:(id,role)=>id==='ward1'||(id==='opd'&&role==='Doctor'),doctorOverviewEnabled:()=>false};
+ const home=runInNewContext(code+';renderProgress(ps)',ctx);
+ const rows=[...home.matchAll(/<div class="progress-line">.*?<strong>(.*?)<\/strong>.*?width:(\d+)%/g)];
+ assert.equal(rows.length,5);
+ assert.deepEqual(rows.map(m=>[m[1],m[2]]),[['2/3','67'],['0/1','0'],['1/2','50'],['1/3','33'],['1/3','33']]);
+ for(const name of ['Doctor','OPD Counsellor','Ward Counsellor','Occupational Therapist','All applicable disciplines']) assert.ok(home.includes(name));
+ assert.match(home,/aria-valuetext="2 of 3 assessed"/);
+ assert.match(home,/data-role="Doctor"/);
+ assert.doesNotMatch(home,/<strong>[^<]*%/);
+ const empty=runInNewContext(code+';renderProgress([])',ctx);
+ assert.equal((empty.match(/<strong>0\/0<\/strong>/g)||[]).length,5);
+ assert.doesNotMatch(empty,/NaN|Infinity/);
+ const staff=runInNewContext(code+';renderProgress(ps)',{...ctx,role:'Counsellor'});
+ assert.match(staff,/<strong>1\/3 · 33%<\/strong>/);
 });
