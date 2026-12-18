@@ -398,14 +398,21 @@ test('HOD uses every clinical workflow with an unchanged authenticated identity 
  assert.equal((await call('hod-review',{},cookies.hodwork)).status,200);
  const session=await (await call('auth/session',{},cookies.hodwork)).json();assert.equal(session.account.role,'HOD');
 });
-test('HOD-only workspace controls stay disabled during active entry and show direct clinical actions on active patients',()=>{
+test('HOD header workspace dropdown is account-gated, has HOD default, and stays disabled during active entry',()=>{
  const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),prefix=source.slice(0,source.indexOf("document.querySelector('#inbox-dialog').addEventListener"));
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../public/aashray.css',import.meta.url),'utf8');
  const ctx={location:{pathname:'/hod'},localStorage:{getItem:()=>null}};
- const check=(account,current,busy)=>runInNewContext(prefix+';hodWorkspaceTabs(account,current,busy)',{...ctx,account,current,busy});
+ assert.match(html,/<div class="header-actions"><select id="hod-workspace"[^>]* hidden><option value="HOD" selected>HOD/);
+ for(const r of ['Doctor','Counsellor','OT'])assert.ok(html.includes('<option value="'+r+'">'+r+'</option>'));
+ assert.doesNotMatch(source,/hodWorkspaceTabs/);assert.doesNotMatch(css,/\.hod-workspace-tabs/);
+ const check=(account,current,busy)=>JSON.parse(runInNewContext(prefix+';JSON.stringify(hodWorkspaceState(account,current,busy))',{...ctx,account,current,busy}));
  const hod={role:'HOD',id:'hod'};
- for(const r of ['Doctor','Counsellor','OT']){assert.match(check(hod,r,false),new RegExp("switchRole\\('"+r+"'\\)"));assert.ok(check(hod,r,false).includes('aria-pressed="true"'))}
- for(const r of ['Doctor','Counsellor','OT','Resident'])assert.equal(check({role:r},r,false),'');
- assert.equal((check(hod,'Counsellor',true).match(/disabled/g)||[]).length,4);
+ assert.deepEqual(check(hod,'HOD',false),{visible:true,value:'HOD',disabled:false});
+ for(const r of ['Doctor','Counsellor','OT'])assert.deepEqual(check(hod,r,false),{visible:true,value:r,disabled:false});
+ for(const r of ['Doctor','Counsellor','OT','Resident'])assert.deepEqual(check({role:r},r,false),{visible:false,value:'HOD',disabled:true});
+ assert.deepEqual(check(hod,'Counsellor',true),{visible:true,value:'Counsellor',disabled:true});
+ assert.deepEqual(check(null,'Counsellor',false),{visible:false,value:'HOD',disabled:true});
  const direct=(a,p)=>runInNewContext(prefix+';signedAccount=a;hodClinicalActions(p)',{...ctx,a,p});
  assert.match(direct(hod,{id:'synthetic',ward:'OPD'}),/Counselling/);
  assert.equal(direct(hod,{id:'synthetic',ward:'OPD',dischargedAt:'2026-12-18'}),'');
