@@ -19,6 +19,7 @@ db.exec(readFileSync(new URL('../migrations/0017_resident_access.sql',import.met
 db.exec(readFileSync(new URL('../migrations/0018_opd_register.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('../migrations/0019_inpatient_detail_corrections.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('../migrations/0020_opd_manual_sync.sql',import.meta.url),'utf8'));
+db.exec(readFileSync(new URL('../migrations/0021_opd_patient_list.sql',import.meta.url),'utf8'));
 const DB={prepare(sql){const make=(args=[])=>({bind(...a){return make(a)},async all(){return {results:db.prepare(sql).all(...args)}},async first(){return db.prepare(sql).get(...args)},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}});return make()},async batch(stmts){db.exec('BEGIN');try{let out=[];for(const s of stmts)out.push(await s.run());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
 const env={DB,TEST_LEGACY_API:'1'};async function request(path,body,host='localhost:8787',origin='http://localhost:8787'){return worker.fetch(new Request('http://'+host+'/api/'+path,body?{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}:{}),env)}
 test('scoring boundaries and incomplete items',()=>{assert.equal(painScore('NIPS',{0:1,1:2,2:1,3:1,4:1,5:1},null),7);assert.equal(painScore('FLACC',{0:2,1:2,2:2,3:2,4:2},null),10);assert.equal(painScore('NRS',{},0),0);assert.throws(()=>painScore('FPS-R',{},3));assert.throws(()=>painScore('FLACC',{0:0},null));assert.throws(()=>painScore('NIPS',{0:2,1:2,2:1,3:1,4:1,5:1},null));assert.equal(istDay('2026-12-15T19:00:00Z'),'2026-12-16')});
@@ -295,9 +296,9 @@ test('UI exposes correction and release buttons to inpatient care team only',()=
 test('manual sync button is alongside verified close action with pending state and matching role gate',()=>{
  const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),prefix=source.slice(0,source.indexOf("document.querySelector('#inbox-dialog').addEventListener"));
  const check=(a,inputStatus)=>runInNewContext(prefix+';signedAccount=a;opdClosure=inputStatus;opdClosePanel()',{location:{pathname:'/'},localStorage:{getItem:()=>null},a,inputStatus});
- const status={enabled:true,total:3,ready:1,manualSync:null};
+ const status={enabled:true,total:3,ready:1,namesSynced:2,manualSync:null};
  const doc=check({role:'Doctor'},status);
- assert.match(doc,/opd-sync-actions/);assert.match(doc,/requestManualOpdSync\(\)">Sync now/);assert.match(doc,/closeOpdToday\(\)" disabled>Close OPD for Today/);
+ assert.match(doc,/2\/3 patient names synced · 1\/3 ready to close/);assert.match(doc,/opd-sync-actions/);assert.match(doc,/requestManualOpdSync\(\)">Sync now/);assert.match(doc,/closeOpdToday\(\)" disabled>Close OPD for Today/);
  const queued=check({role:'HOD'},{...status,manualSync:{state:'pending'}});
  assert.match(queued,/requestManualOpdSync\(\)" disabled>Sync queued/);
  assert.match(queued,/Waiting for Sheets verification/);
