@@ -18,9 +18,32 @@ const readyClause=`EXISTS(SELECT 1 FROM opd_register r JOIN visits v ON v.id=r.v
  AND v.id=(SELECT latest.id FROM visits latest WHERE latest.admission_id=a.id AND latest.role='Counsellor' AND latest.state='Completed' ORDER BY latest.ended_at DESC,latest.id DESC LIMIT 1))
  AND NOT EXISTS(SELECT 1 FROM opd_register pending JOIN visits pv ON pv.id=pending.visit_id WHERE pv.admission_id=a.id AND pending.exported_at IS NULL)
  AND NOT EXISTS(SELECT 1 FROM visits open WHERE open.admission_id=a.id AND open.ended_at IS NULL)`;
-export async function opdStatus(env){
+const REQUEST_WINDOW_MS=15*60*1000;
+const activeManual=`SELECT id,requested_at,expires_at,completed_at,expired_at FROM opd_manual_sync_requests
+ WHERE completed_at IS NULL AND expired_at IS NULL AND expires_at>?`;
+const latestManual='SELECT requested_at,expires_at,completed_at,expired_at FROM opd_manual_sync_requests ORDER BY requested_at DESC,rowid DESC LIMIT 1';
+const publicManual=(row,now)=>row?{
+ state:row.completed_at!==null?'completed':row.expired_at!==null||row.expires_at<=now?'expired':'pending',
+ requestedAt:new Date(row.requested_at).toISOString(),
+ completedAt:row.completed_at===null?null:new Date(row.completed_at).toISOString(),
+ expiresAt:new Date(row.expires_at).toISOString()
+}:null;
+export async function requestOpdSync(env,actor,now=Date.now()){
+ if(!validSecret(env))return reply({error:'OPD register sync is not enabled'},409);
+ // D1 batch serializes expiry and creation; duplicate clicks reuse the only pending request.
+ await env.DB.batch([
+  env.DB.prepare('UPDATE opd_manual_sync_requests SET expired_at=? WHERE completed_at IS NULL AND expired_at IS NULL AND expires_at<=?').bind(now,now),
+  env.DB.prepare(`INSERT INTO opd_manual_sync_requests(id,requested_by,requested_at,expires_at)
+   SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM opd_manual_sync_requests WHERE completed_at IS NULL AND expired_at IS NULL)`).bind(crypto.randomUUID(),actor,now,now+REQUEST_WINDOW_MS)
+ ]);
+ const row=await env.DB.prepare(activeManual).bind(now).first()||await env.DB.prepare(latestManual).first();
+ if(!row)return reply({error:'Unable to queue manual sync. Refresh before retrying.'},409);
+ return reply({ok:true,manualSync:publicManual(row,now)},202);
+}
+export async function opdStatus(env,now=Date.now()){
  const row=await env.DB.prepare(`SELECT COUNT(*) AS total,COALESCE(SUM(CASE WHEN ${readyClause} THEN 1 ELSE 0 END),0) AS ready FROM admissions a WHERE a.ward='OPD' AND a.discharged_at IS NULL`).first();
- return {enabled:validSecret(env),total:Number(row.total),ready:Number(row.ready)};
+ const latest=await env.DB.prepare(latestManual).first();
+ return {enabled:validSecret(env),total:Number(row.total),ready:Number(row.ready),manualSync:publicManual(latest,now)};
 }
 export async function closeOpd(env,actor,expected,now=Date.now()){
  if(!validSecret(env))return reply({error:'OPD register sync is not enabled'},409);
@@ -45,22 +68,35 @@ export async function opdExportRoute(req,env,now=Date.now()){
  let diff=0;for(let i=0;i<64;i++)diff|=secret.charCodeAt(i)^auth.charCodeAt(i+7);
  if(diff!==0)return reply({error:'Unauthorized'},401);
  if(!['GET','POST'].includes(req.method))return reply({error:'Method not allowed'},405);
- if(new Date(now+19800000).getUTCHours()<19)return reply({error:'OPD sync opens at 19:00 IST'},409);
+ const manual=url.searchParams.get('manual')==='1';
+ if(manual&&req.method==='GET'&&url.searchParams.get('check')==='1')return reply({ok:true,version:1});
+ if(!manual&&new Date(now+19800000).getUTCHours()<19)return reply({error:'OPD sync opens at 19:00 IST'},409);
  try{
+  // Manual polling is token-authenticated and cannot fetch patient rows without a live staff request.
+  const request=manual?await env.DB.prepare(activeManual).bind(now).first():null;
+  if(manual&&!request)return req.method==='GET'?reply({version:1,requestId:null,headers:OPD_HEADERS,rows:[]}):reply({error:'Manual request expired or already completed'},409);
   if(req.method==='GET'){
    const result=await env.DB.prepare(allPending+' ORDER BY v.ended_at,v.id LIMIT 100').all();
-   return reply({version:1,headers:OPD_HEADERS,rows:await Promise.all(result.results.map(async r=>{const row=values(r);return {values:row,digest:await digest(row)}}))});
+   return reply({version:1,...(manual?{requestId:request.id}:{}),headers:OPD_HEADERS,rows:await Promise.all(result.results.map(async r=>{const row=values(r);return {values:row,digest:await digest(row)}}))});
   }
   const raw=await req.text();if(raw.length>16000)return reply({error:'Request too large'},413);
-  const {receipts}=JSON.parse(raw);
-  if(!Array.isArray(receipts)||receipts.length<1||receipts.length>100||new Set(receipts.map(x=>x?.id)).size!==receipts.length||receipts.some(x=>typeof x?.id!=='string'||!/^[-a-zA-Z0-9]{1,100}$/.test(x.id)||!/^([a-f0-9]{64})$/.test(x.digest)))return reply({error:'Invalid receipts'},400);
+  const {receipts,requestId}=JSON.parse(raw);
+  if(manual&&requestId!==request.id)return reply({error:'Manual request changed. Retry the sync.'},409);
+  if(!Array.isArray(receipts)||(!manual&&receipts.length<1)||receipts.length>100||new Set(receipts.map(x=>x?.id)).size!==receipts.length||receipts.some(x=>typeof x?.id!=='string'||!/^[-a-zA-Z0-9]{1,100}$/.test(x.id)||!/^([a-f0-9]{64})$/.test(x.digest)))return reply({error:'Invalid receipts'},400);
   const statements=[];
   for(const x of receipts){
    const r=await env.DB.prepare(allPending.replace(' AND r.exported_at IS NULL','')+' AND v.id=?').bind(x.id).first();
    if(!r||await digest(values(r))!==x.digest)return reply({error:'Receipt does not match register'},409);
    statements.push(env.DB.prepare('UPDATE opd_register SET exported_at=? WHERE visit_id=? AND exported_at IS NULL').bind(new Date(now).toISOString(),x.id));
   }
-  await env.DB.batch(statements);
-  return reply({ok:true,count:receipts.length});
+  if(statements.length)await env.DB.batch(statements);
+  let complete=false;
+  // Recheck the entire pending register atomically. A newly completed assessment or >100-row
+  // backlog keeps the job queued for the next poll; an empty batch never claims unsaved rows.
+  if(manual){
+   const done=await env.DB.prepare(`UPDATE opd_manual_sync_requests SET completed_at=? WHERE id=? AND completed_at IS NULL AND expired_at IS NULL AND expires_at>? AND NOT EXISTS(${allPending})`).bind(now,request.id,now).run();
+   complete=done.meta.changes===1;
+  }
+  return reply({ok:true,count:receipts.length,...(manual?{complete}:{})});
  }catch{return reply({error:'OPD register sync failed'},500)}
 }
