@@ -1,3 +1,4 @@
+import {correctPatientDetails,releasePatientBed} from './patient-management.mjs';
 import {validateOpdRegister,opdStatus,closeOpd,opdExportRoute} from './opd-register.mjs';
 import {reportingRoute} from './reporting.mjs';
 import {dailySheets} from './daily-sheets.mjs';
@@ -81,14 +82,8 @@ export default {async scheduled(event,env){
   if(b.confirmation!=='CLOSE OPD')return json({error:'Confirm OPD closure'},400);
   return closeOpd(env,account.id,b.expected);
  }
- if(url.pathname==='/api/discharge'){
-  if(!account||!['Doctor','HOD'].includes(account.role))return json({error:'Doctor or HOD only'},403);
-  const id=clean(b.id,100),cr=clean(b.crLast4,4);
-  if(!/^[0-9]{4}$/.test(cr))return json({error:'Enter exactly four CR digits'},400);
-  const out=await env.DB.prepare("UPDATE admissions SET discharged_at=?,discharged_by=? WHERE id=? AND discharged_at IS NULL AND EXISTS(SELECT 1 FROM patients p WHERE p.id=admissions.patient_id AND p.cr_last4=?)").bind(new Date().toISOString(),account.id,id,cr).run();
-  if(!out.meta.changes)return json({error:'Admission already discharged or CR does not match'},409);
-  return json({ok:true});
- }
+ if(url.pathname==='/api/patient/edit')return await correctPatientDetails(env,account,b);
+ if(url.pathname==='/api/discharge')return await releasePatientBed(env,account,b);
  if(url.pathname==='/api/purge-discharged'){
   if(!account||account.role!=='HOD')return json({error:'HOD only'},403);
   const id=clean(b.id,100),cr=clean(b.crLast4,4);
