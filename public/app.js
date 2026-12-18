@@ -184,10 +184,15 @@ function wardOccupancyPercent(n,total){return Number.isFinite(n)&&Number.isFinit
 let opdAdding=false;
 function opdClosePanel(){
  if(!['Doctor','HOD'].includes(signedAccount?.role)||!opdClosure)return '';
- const {total,ready,enabled,manualSync,namesSynced=0}=opdClosure,queued=manualSync?.state==='pending',can=enabled&&total>0&&total===ready&&!opdClosing&&!opdSyncing;
- const syncLabel=opdSyncing?'Requesting…':queued?'Sync queued…':'Sync now';
- const syncStatus=queued?'Manual sync queued. Waiting for Sheets verification.':manualSync?.state==='expired'?'Manual sync not verified. Retry or check Apps Script executions.':manualSync?.state==='completed'?'Last manual sync verified · '+summaryDay(manualSync.completedAt)+' '+datefmt(manualSync.completedAt):'';
- return '<div class="formrow opd-close-panel"><small>'+(!enabled?'OPD register sync not enabled':namesSynced+'/'+total+' patient names synced · '+ready+'/'+total+' ready to close')+'</small><div class="opd-sync-actions"><button type="button" onclick="requestManualOpdSync()"'+(enabled&&!queued&&!opdSyncing&&!opdClosing?'':' disabled')+'>'+syncLabel+'</button><button type="button" class="primary" onclick="closeOpdToday()"'+(can?'':' disabled')+'>Close OPD for Today</button></div>'+(syncStatus?'<small role="status">'+esc(syncStatus)+'</small>':'')+'</div>';
+ const {total,ready,enabled,manualSync,namesSynced=0}=opdClosure;
+ const queued=manualSync?.state==='pending',busy=opdSyncing||opdClosing||queued;
+ const namesVerified=enabled&&total>0&&namesSynced===total;
+ const fullyReady=namesVerified&&ready===total;
+ const can=fullyReady&&!busy,verified=namesVerified&&!busy;
+ const syncLabel=opdSyncing?'Requesting…':queued?'Sync queued…':verified?(fullyReady?'✓ Synced':'✓ Names synced'):'Sync now';
+ const syncStatus=queued?'Manual sync queued. Waiting for Sheets verification.':manualSync?.state==='expired'&&!fullyReady?'Manual sync not verified. Retry or check Apps Script executions.':manualSync?.state==='completed'?'Last manual sync verified · '+summaryDay(manualSync.completedAt)+' '+datefmt(manualSync.completedAt):'';
+ const closeNote=can?'All OPD records verified. Ready to close.':verified&&!fullyReady?'Names saved. Closure still requires verified counselling details and no unfinished visits.':'';
+ return '<div class="formrow opd-close-panel"><small>'+(!enabled?'OPD register sync not enabled':namesSynced+'/'+total+' patient names synced · '+ready+'/'+total+' ready to close')+'</small><div class="opd-sync-actions"><button type="button"'+(verified?' class="opd-sync-verified" title="Names verified in Google Sheets. Tap to check again."':'')+' onclick="requestManualOpdSync()"'+(enabled&&!busy?'':' disabled')+'>'+syncLabel+'</button><button type="button" class="primary" onclick="closeOpdToday()"'+(can?'':' disabled')+'>Close OPD for Today</button></div>'+(closeNote?'<small class="opd-close-note'+(can?' opd-close-ready':'')+'" role="status">'+esc(closeNote)+'</small>':'')+(syncStatus?'<small role="status">'+esc(syncStatus)+'</small>':'')+'</div>';
 }
 async function requestManualOpdSync(){
  const actor=signedAccount?.id;
@@ -203,7 +208,7 @@ async function requestManualOpdSync(){
 }
 async function closeOpdToday(){
  const status=opdClosure,actor=signedAccount?.id;
- if(opdClosing||opdSyncing||!status?.enabled||!status.total||status.total!==status.ready||!['Doctor','HOD'].includes(signedAccount?.role))return;
+ if(opdClosing||opdSyncing||!status?.enabled||status.manualSync?.state==='pending'||!status.total||status.total!==status.ready||status.namesSynced!==status.total||!['Doctor','HOD'].includes(signedAccount?.role))return;
  if(!confirm('Close '+status.total+' synced OPD records and free their slots? Patient assessments will remain in history.'))return;
  opdClosing=true;render();
  try{const out=await api('opd/close',{expected:status.total,confirmation:'CLOSE OPD'});if(signedAccount?.id!==actor)return;await load();if(signedAccount?.id===actor){bedDirectoryWard='OPD';screen='list';render();alert(out.closed+' OPD records closed. History preserved.')}}catch(e){if(signedAccount?.id===actor){alert(e.message);try{await load()}catch{}}}finally{opdClosing=false;if(signedAccount?.id===actor&&screen==='list')render()}

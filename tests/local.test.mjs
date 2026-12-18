@@ -329,7 +329,13 @@ test('manual sync button is alongside verified close action with pending state a
  const queued=check({role:'HOD'},{...status,manualSync:{state:'pending'}});
  assert.match(queued,/requestManualOpdSync\(\)" disabled>Sync queued/);
  assert.match(queued,/Waiting for Sheets verification/);
- const ready=check({role:'HOD'},{...status,ready:3});assert.match(ready,/closeOpdToday\(\)">Close OPD for Today/);
+ const namesOnly=check({role:'HOD'},{...status,namesSynced:3,ready:0});
+ assert.match(namesOnly,/class="opd-sync-verified"/);assert.match(namesOnly,/>✓ Names synced<\/button>/);
+ assert.match(namesOnly,/closeOpdToday\(\)" disabled>Close OPD for Today/);assert.match(namesOnly,/Closure still requires verified counselling details and no unfinished visits/);
+ const ready=check({role:'HOD'},{...status,namesSynced:3,ready:3});assert.match(ready,/>✓ Synced<\/button>/);assert.match(ready,/closeOpdToday\(\)">Close OPD for Today/);assert.match(ready,/Ready to close/);
+ const changed=check({role:'HOD'},{...status,total:4,namesSynced:3,ready:3});assert.doesNotMatch(changed,/opd-sync-verified/);assert.match(changed,/>Sync now<\/button>/);
+ const empty=check({role:'HOD'},{...status,total:0,namesSynced:0,ready:0});assert.doesNotMatch(empty,/opd-sync-verified/);
+ const queuedReady=check({role:'HOD'},{...status,namesSynced:3,ready:3,manualSync:{state:'pending'}});assert.doesNotMatch(queuedReady,/opd-sync-verified/);assert.match(queuedReady,/closeOpdToday\(\)" disabled>Close OPD for Today/);
  assert.equal(check({role:'Counsellor'},status),'');
 });
 

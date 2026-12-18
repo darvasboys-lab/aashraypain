@@ -550,6 +550,12 @@ button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 .opd-sync-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);gap:8px;align-items:stretch}
 .opd-sync-actions>button{min-width:0;min-height:48px;width:100%;margin:0;padding:8px;white-space:normal;font-size:13px}
 .opd-close-panel>small{display:block;margin:4px 0}
+.opd-sync-actions>button.opd-sync-verified{background:linear-gradient(155deg,#edfff2,#c1efce);color:#11633c;border:1px solid #83cf9b;border-radius:13px;box-shadow:inset 0 1px 1px #fff,0 2px 0 #83bd96;font-weight:750}
+.opd-sync-actions>button.opd-sync-verified:active{transform:translateY(1px);box-shadow:inset 0 1px 1px #fff}
+.opd-close-panel .opd-close-note{margin-top:8px;line-height:1.4}
+.opd-close-panel .opd-close-ready{color:#146b42;font-weight:650}
+@media(forced-colors:active){.opd-sync-actions>button.opd-sync-verified{background:ButtonFace;color:ButtonText;border-color:Highlight;box-shadow:none}.opd-close-panel .opd-close-ready{color:CanvasText}}
+
 
 
 /* Compact HOD workspace dropdown in the existing header controls. */
