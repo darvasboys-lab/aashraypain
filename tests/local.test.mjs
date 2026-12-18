@@ -20,6 +20,7 @@ db.exec(readFileSync(new URL('../migrations/0018_opd_register.sql',import.meta.u
 db.exec(readFileSync(new URL('../migrations/0019_inpatient_detail_corrections.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('../migrations/0020_opd_manual_sync.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('../migrations/0021_opd_patient_list.sql',import.meta.url),'utf8'));
+db.exec(readFileSync(new URL('../migrations/0022_ward_counsellor_details.sql',import.meta.url),'utf8'));
 const DB={prepare(sql){const make=(args=[])=>({bind(...a){return make(a)},async all(){return {results:db.prepare(sql).all(...args)}},async first(){return db.prepare(sql).get(...args)},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}});return make()},async batch(stmts){db.exec('BEGIN');try{let out=[];for(const s of stmts)out.push(await s.run());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
 const env={DB,TEST_LEGACY_API:'1'};async function request(path,body,host='localhost:8787',origin='http://localhost:8787'){return worker.fetch(new Request('http://'+host+'/api/'+path,body?{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}:{}),env)}
 test('scoring boundaries and incomplete items',()=>{assert.equal(painScore('NIPS',{0:1,1:2,2:1,3:1,4:1,5:1},null),7);assert.equal(painScore('FLACC',{0:2,1:2,2:2,3:2,4:2},null),10);assert.equal(painScore('NRS',{},0),0);assert.throws(()=>painScore('FPS-R',{},3));assert.throws(()=>painScore('FLACC',{0:0},null));assert.throws(()=>painScore('NIPS',{0:2,1:2,2:1,3:1,4:1,5:1},null));assert.equal(istDay('2026-12-15T19:00:00Z'),'2026-12-16')});
@@ -154,6 +155,32 @@ test('assigned counsellors have separate authenticated data and write access; HO
  assert.equal((await call('finish',{visitId:v.id,state:'Completed',notes:'Synthetic observation',plan:''},cookies.scopeopd)).status,400);
  assert.equal((await call('finish',{visitId:v.id,state:'Completed',notes:'Synthetic observation',plan:'',opdRegister:{parentName:'Synthetic Parent',diagnosis:'Synthetic diagnosis',instrument:'Distress Thermometer',score:4}},cookies.scopeopd)).status,200);
  assert.equal(db.prepare('SELECT score FROM opd_register WHERE visit_id=?').get(v.id).score,4);
+ // Ward counsellors can independently record available patient details, without inventing a score.
+ const wardBegin=await call('start',start(ward),cookies.scopeward);assert.equal(wardBegin.status,200);const wardV=await wardBegin.json();
+ const wardFinish={visitId:wardV.id,state:'Completed',notes:'Synthetic ward observations',plan:''};
+ assert.equal((await call('finish',{...wardFinish,counsellorDetails:{score:0}},cookies.scopeward)).status,400);
+ assert.equal((await call('finish',{...wardFinish,counsellorDetails:{parentName:'Synthetic Ward Parent',diagnosis:'Synthetic ward diagnosis',score:null}},cookies.scopeward)).status,200);
+ assert.equal(db.prepare('SELECT score FROM ward_counsellor_details WHERE visit_id=?').get(wardV.id).score,null);
+ assert.equal(db.prepare('SELECT score FROM visits WHERE id=?').get(wardV.id).score,null);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM opd_register WHERE visit_id=?').get(wardV.id).n,0);
+ assert.throws(()=>db.prepare('UPDATE ward_counsellor_details SET score=1 WHERE visit_id=?').run(wardV.id));
+ assert.throws(()=>db.prepare('DELETE FROM ward_counsellor_details WHERE visit_id=?').run(wardV.id));
+ const wardAgain=await (await call('start',start(ward),cookies.scopeward)).json();
+ const scoredDetails={parentName:'Synthetic Ward Parent',diagnosis:'Synthetic ward diagnosis',instrument:'Distress Thermometer',score:0};
+ assert.equal((await call('finish',{...wardFinish,visitId:wardAgain.id,counsellorDetails:scoredDetails},cookies.scopeward)).status,200);
+ assert.equal(db.prepare('SELECT score FROM ward_counsellor_details WHERE visit_id=?').get(wardAgain.id).score,0);
+ assert.equal(db.prepare('SELECT score FROM visits WHERE id=?').get(wardAgain.id).score,null);
+ const wardData=await (await call('data',null,cookies.scopeward)).json();
+ assert.ok(wardData.records.some(r=>r.id===ward.id&&r.counsellorDetails?.score===0));
+ assert.ok(wardData.records.some(r=>r.id===ward.id&&r.counsellorDetails?.score===null));
+ assert.ok(!wardData.records.some(r=>r.opdRegister));
+ const opdData=await (await call('data',null,cookies.scopeopd)).json();
+ assert.ok(opdData.records.some(r=>r.id===opd.id&&r.opdRegister?.score===4));
+ assert.ok(!opdData.records.some(r=>r.counsellorDetails));
+ const hodData=await (await call('data',null,cookies.scopehod)).json();
+ assert.ok(hodData.records.some(r=>r.counsellorDetails?.score===0));
+ assert.ok(hodData.records.some(r=>r.opdRegister?.score===4));
+
  assert.equal((await call('opd/close',{expected:1,confirmation:'CLOSE OPD'},cookies.scopeopd)).status,403);
  assert.equal((await call('opd/close',{expected:1,confirmation:'CLOSE OPD'},cookies.scopehod)).status,409);
  assert.equal((await call('opd/request-sync',{},cookies.scopeopd)).status,403);
@@ -304,4 +331,22 @@ test('manual sync button is alongside verified close action with pending state a
  assert.match(queued,/Waiting for Sheets verification/);
  const ready=check({role:'HOD'},{...status,ready:3});assert.match(ready,/closeOpdToday\(\)">Close OPD for Today/);
  assert.equal(check({role:'Counsellor'},status),'');
+});
+
+test('every counsellor sees the same structured fields; ward scores are optional and OPD requirements remain',()=>{
+ const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),prefix=source.slice(0,source.indexOf("document.querySelector('#inbox-dialog').addEventListener"));
+ const render=(r,ward)=>runInNewContext(prefix+';role=r;counsellorRegisterFields({id:"test",name:"Synthetic",ward:inputWard})',{r,inputWard:ward,location:{pathname:'/'},localStorage:{getItem:()=>null}});
+ for(const ward of ['OPD','PHO Ward','BMT']){
+  const fields=render('Counsellor',ward);
+  for(const label of ['Patient name','Parent / caregiver name','Diagnosis','Assessment instrument','Recorded score'])assert.ok(fields.includes(label));
+  if(ward==='OPD')assert.match(fields,/id="opd-score"[^>]* required/);else assert.doesNotMatch(fields,/id="opd-score"[^>]* required/);
+ }
+ for(const r of ['Doctor','HOD','OT','Resident'])assert.equal(render(r,'PHO Ward'),'');
+ const collect=(ward,values)=>runInNewContext(prefix+';collectCounsellorDetails({ward:inputWard})',{inputWard:ward,location:{pathname:'/'},localStorage:{getItem:()=>null},document:{querySelector:id=>({value:values[id]??''})}});
+ assert.equal(collect('PHO Ward',{'#opd-parent':'Example'}).score,null);
+ assert.equal(collect('PHO Ward',{'#opd-score':'0','#opd-instrument':'Distress Thermometer'}).score,0);
+ assert.throws(()=>collect('PHO Ward',{'#opd-score':'0'}));
+ assert.throws(()=>collect('OPD',{}));
+ const history=runInNewContext(prefix+';counsellorDetailsHistory({counsellorDetails:{parentName:"Synthetic Parent",diagnosis:"Synthetic Diagnosis",instrument:"DT",score:0}})',{location:{pathname:'/'},localStorage:{getItem:()=>null}});
+ assert.match(history,/Score: 0/);assert.match(history,/Synthetic Parent/);
 });
