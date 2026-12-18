@@ -71,7 +71,25 @@ function syncAashrayDaily() {
   } finally {lock.releaseLock();}
 }
 function stopDailySync() {
-  ScriptApp.getProjectTriggers().filter(t=>['syncAashrayDaily','scheduledAashraySync'].includes(t.getHandlerFunction())).forEach(t=>ScriptApp.deleteTrigger(t));
+  ScriptApp.getProjectTriggers().filter(t=>['syncAashrayDaily','scheduledAashraySync','pollOpdManualSync'].includes(t.getHandlerFunction())).forEach(t=>ScriptApp.deleteTrigger(t));
+}
+// Install separately: preserve the existing 7 PM trigger and tokens.
+function installOpdManualSync() {
+  const props=PropertiesService.getScriptProperties(),token=props.getProperty('AASHRAY_OPD_EXPORT_TOKEN');
+  if(!token||!/^[a-f0-9]{64}$/.test(token)||token===props.getProperty('AASHRAY_REPORT_TOKEN'))throw new Error('Configure the separate OPD token first.');
+  // Check the private token without retrieving patient rows or acknowledging anything.
+  const result=opdExchange_(token,null,true,null,true);
+  if(result.version!==1||result.ok!==true)throw new Error('Unexpected OPD manual connection response');
+  ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='pollOpdManualSync').forEach(t=>ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('pollOpdManualSync').timeBased().everyMinutes(1).create();
+  console.log('OPD manual sync listener installed. Existing 7 PM trigger preserved.');
+}
+function stopOpdManualSync() {
+  ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='pollOpdManualSync').forEach(t=>ScriptApp.deleteTrigger(t));
+}
+function pollOpdManualSync() {
+  if(!PropertiesService.getScriptProperties().getProperty('AASHRAY_OPD_EXPORT_TOKEN'))return;
+  syncOpdRegister_(true);
 }
 
 
@@ -79,23 +97,36 @@ function stopDailySync() {
 // is configured in BOTH the Worker and this bound Apps Script project.
 const OPD_REGISTER_TAB='OPD Patient Register';
 const OPD_REGISTER_HEADERS=['Assessment date (IST)','Patient name','Parent / caregiver name','Diagnosis','Assessment instrument','Score','Encounter ID','Assessment ID'];
-function opdExchange_(token,receipts) {
+function opdExchange_(token,receipts,manual=false,requestId=null,check=false) {
   const opts={method:receipts?'post':'get',headers:{Authorization:'Bearer '+token},followRedirects:false,muteHttpExceptions:true};
-  if(receipts){opts.contentType='application/json';opts.payload=JSON.stringify({receipts});}
-  const r=UrlFetchApp.fetch(AASHRAY_ENDPOINT.replace(/daily$/,'opd'),opts);
+  if(receipts){opts.contentType='application/json';opts.payload=JSON.stringify(manual?{receipts,requestId}:{receipts});}
+  const suffix=manual?(check?'?manual=1&check=1':'?manual=1'):'';
+  const r=UrlFetchApp.fetch(AASHRAY_ENDPOINT.replace(/daily$/,'opd')+suffix,opts);
   if(r.getResponseCode()!==200)throw new Error('OPD register sync HTTP '+r.getResponseCode());
   return JSON.parse(r.getContentText());
 }
-function syncOpdRegister() {
+function syncOpdRegister() { syncOpdRegister_(false); }
+function syncOpdRegister_(manual) {
   const props=PropertiesService.getScriptProperties(),token=props.getProperty('AASHRAY_OPD_EXPORT_TOKEN');
   if(!token||!/^[a-f0-9]{64}$/.test(token)||token===props.getProperty('AASHRAY_REPORT_TOKEN'))throw new Error('Configure a separate authorized OPD export token.');
-  if(Number(Utilities.formatDate(new Date(),'Asia/Kolkata','HH'))<19){console.log('OPD sync opens at 19:00 IST.');return;}
-  const lock=LockService.getScriptLock();lock.waitLock(30000);
+  if(!manual&&Number(Utilities.formatDate(new Date(),'Asia/Kolkata','HH'))<19){console.log('OPD sync opens at 19:00 IST.');return;}
+  const lock=LockService.getScriptLock();if(manual){if(!lock.tryLock(1000))return;}else lock.waitLock(30000);
   try {
-    const payload=opdExchange_(token,null);
+    const payload=opdExchange_(token,null,manual);
     if(payload.version!==1||JSON.stringify(payload.headers)!==JSON.stringify(OPD_REGISTER_HEADERS)||!Array.isArray(payload.rows)||payload.rows.length>100)throw new Error('OPD register schema mismatch');
     if(payload.rows.some(r=>!Array.isArray(r.values)||r.values.length!==8||r.values.some((v,i)=>i===5?!Number.isFinite(v):typeof v!=='string'||!v)||!/^[a-f0-9]{64}$/.test(r.digest)))throw new Error('Invalid OPD register payload');
-    if(!payload.rows.length){console.log('OPD register is up to date.');return;}
+    if(manual){
+      if(payload.requestId===null&&payload.rows.length===0)return; // idle polling: no Sheet access, no logs
+      if(typeof payload.requestId!=='string'||!/^[a-f0-9-]{36}$/.test(payload.requestId))throw new Error('Unexpected manual request');
+    }
+    if(!payload.rows.length){
+      if(manual){
+        const ack=opdExchange_(token,[],true,payload.requestId);
+        if(ack.ok!==true||ack.count!==0||typeof ack.complete!=='boolean')throw new Error('Manual OPD receipt not confirmed');
+        if(ack.complete)console.log('Manual OPD sync verified.');
+      }else console.log('OPD register is up to date.');
+      return;
+    }
     const ss=SpreadsheetApp.openById(AASHRAY_SPREADSHEET);
     let sheet=ss.getSheetByName(OPD_REGISTER_TAB);
     if(!sheet){sheet=ss.insertSheet(OPD_REGISTER_TAB);sheet.getRange(1,1,1,8).setValues([OPD_REGISTER_HEADERS]);sheet.setFrozenRows(1);}
@@ -118,8 +149,9 @@ function syncOpdRegister() {
       if(formulas.some(Boolean)||row.some((v,i)=>i===5?actual[i]!==v:shown[i]!==v))throw new Error('OPD register readback mismatch; nothing acknowledged');
       receipts.push({id,digest:entry.digest});
     }
-    const ack=opdExchange_(token,receipts);
-    if(ack.ok!==true||ack.count!==receipts.length)throw new Error('OPD receipt not confirmed');
-    console.log(receipts.length+' OPD assessment rows saved and verified.');
+    const ack=opdExchange_(token,receipts,manual,payload.requestId);
+    if(ack.ok!==true||ack.count!==receipts.length||(manual&&typeof ack.complete!=='boolean'))throw new Error('OPD receipt not confirmed');
+    console.log(receipts.length+' OPD assessment rows saved and verified.'+(manual?(ack.complete?' Manual sync complete.':' More records queued for retry.'):''));
+
   } finally {lock.releaseLock();}
 }
