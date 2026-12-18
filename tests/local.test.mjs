@@ -350,3 +350,68 @@ test('every counsellor sees the same structured fields; ward scores are optional
  const history=runInNewContext(prefix+';counsellorDetailsHistory({counsellorDetails:{parentName:"Synthetic Parent",diagnosis:"Synthetic Diagnosis",instrument:"DT",score:0}})',{location:{pathname:'/'},localStorage:{getItem:()=>null}});
  assert.match(history,/Score: 0/);assert.match(history,/Synthetic Parent/);
 });
+
+test('HOD uses every clinical workflow with an unchanged authenticated identity and cannot overwrite other staff visits',async()=>{
+ const base='https://pgich-aashray-staff.example.workers.dev',henv={...env,AASHRAY_HOSTED_DEMO:'1',STAFF_AUTH_KEY:'8'.repeat(64)};
+ const call=(path,body,cookie='')=>worker.fetch(new Request(base+'/api/'+path,{method:body?'POST':'GET',headers:{Origin:base,'Content-Type':'application/json',Cookie:cookie,'CF-Connecting-IP':'192.0.2.225'},...(body?{body:JSON.stringify(body)}:{})}),henv);
+ const users=[['hodwork','HOD'],['hodworkot','OT'],['hodworkres','Resident']],cookies={},ids={};
+ for(const [username,role] of users){
+  assert.equal((await call('auth/signup',{username,pin:'0042',role,name:'SAMPLE '+username,designation:role})).status,201);
+  db.prepare(role==='Resident'?"UPDATE staff_accounts SET resident_status='approved' WHERE username=?":"UPDATE staff_accounts SET status='approved' WHERE username=?").run(username);
+  ids[username]=db.prepare('SELECT id FROM staff_accounts WHERE username=?').get(username).id;
+  const login=await call('auth/login',{username,pin:'0042'});assert.equal(login.status,200);cookies[username]=login.headers.get('Set-Cookie').split(';')[0];
+ }
+ const data=await (await call('data',null,cookies.hodwork)).json();
+ const ward=data.patients.find(p=>p.ward!=='OPD'&&p.months>=96),opd=data.patients.find(p=>p.ward==='OPD');assert.ok(ward&&opd);
+ const start=(p,clinicalRole)=>({id:p.id,name:p.name,crLast4:p.crLast4,role:'Doctor',clinicalRole,staffName:'FAKE IDENTITY',designation:'FAKE'});
+ assert.equal((await call('start',start(ward,'HOD'),cookies.hodwork)).status,400);
+ assert.equal((await call('start',start(ward,'Doctor'),cookies.hodworkot)).status,403);
+ assert.equal((await call('start',start(ward,'Doctor'),cookies.hodworkres)).status,403);
+ assert.equal((await call('start',start(ward,'Doctor'))).status,401);
+ const cases=[
+  [ward,'Doctor',{scale:'NRS',items:{},direct:3}],
+  [ward,'Counsellor',{counsellorDetails:{parentName:'Synthetic HOD parent',diagnosis:'Synthetic diagnosis',instrument:'Distress Thermometer',score:0}}],
+  [opd,'Counsellor',{opdRegister:{parentName:'Synthetic HOD OPD parent',diagnosis:'Synthetic diagnosis',instrument:'Distress Thermometer',score:2}}],
+  [ward,'OT',{}]
+ ];
+ for(const [patient,r,extra] of cases){
+  const begun=await call('start',start(patient,r),cookies.hodwork);assert.equal(begun.status,200);const v=await begun.json();
+  const stored=db.prepare('SELECT role,staff_account_id,staff_id FROM visits WHERE id=?').get(v.id);
+  assert.equal(stored.role,r);assert.equal(stored.staff_account_id,ids.hodwork);assert.match(stored.staff_id,/HOD account/);assert.doesNotMatch(stored.staff_id,/FAKE/);
+  const finish={visitId:v.id,state:'Completed',notes:'Synthetic clinical observations',plan:'',...extra};
+  assert.equal((await call('finish',finish,cookies.hodworkot)).status,403);
+  assert.equal((await call('finish',finish,cookies.hodwork)).status,200);
+  assert.equal((await call('finish',finish,cookies.hodwork)).status,409);
+  const written=db.prepare('SELECT score FROM visits WHERE id=?').get(v.id);
+  assert.equal(written.score,r==='Doctor'?3:null);
+  if(extra.opdRegister)assert.equal(db.prepare('SELECT score FROM opd_register WHERE visit_id=?').get(v.id).score,2);
+  if(extra.counsellorDetails)assert.equal(db.prepare('SELECT score FROM ward_counsellor_details WHERE visit_id=?').get(v.id).score,0);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM audit_events WHERE visit_id=?').get(v.id).n,2);
+ }
+ const otherStart=await (await call('start',start(ward,'OT'),cookies.hodworkot)).json();
+ assert.equal((await call('finish',{visitId:otherStart.id,state:'Completed',notes:'Synthetic',plan:''},cookies.hodwork)).status,403);
+ assert.equal((await call('finish',{visitId:otherStart.id,state:'Completed',notes:'Synthetic',plan:''},cookies.hodworkot)).status,200);
+ const updated=await (await call('data',null,cookies.hodwork)).json();
+ const mine=updated.records.filter(r=>r.accountId===ids.hodwork);assert.equal(mine.length,4);
+ assert.ok(mine.some(r=>r.opdRegister?.score===2));assert.ok(mine.some(r=>r.counsellorDetails?.score===0));
+ assert.equal((await call('auth/staff',{},cookies.hodwork)).status,200);
+ assert.equal((await call('hod-review',{},cookies.hodwork)).status,200);
+ const session=await (await call('auth/session',{},cookies.hodwork)).json();assert.equal(session.account.role,'HOD');
+});
+test('HOD-only workspace controls stay disabled during active entry and show direct clinical actions on active patients',()=>{
+ const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),prefix=source.slice(0,source.indexOf("document.querySelector('#inbox-dialog').addEventListener"));
+ const ctx={location:{pathname:'/hod'},localStorage:{getItem:()=>null}};
+ const check=(account,current,busy)=>runInNewContext(prefix+';hodWorkspaceTabs(account,current,busy)',{...ctx,account,current,busy});
+ const hod={role:'HOD',id:'hod'};
+ for(const r of ['Doctor','Counsellor','OT']){assert.match(check(hod,r,false),new RegExp("switchRole\\('"+r+"'\\)"));assert.ok(check(hod,r,false).includes('aria-pressed="true"'))}
+ for(const r of ['Doctor','Counsellor','OT','Resident'])assert.equal(check({role:r},r,false),'');
+ assert.equal((check(hod,'Counsellor',true).match(/disabled/g)||[]).length,4);
+ const direct=(a,p)=>runInNewContext(prefix+';signedAccount=a;hodClinicalActions(p)',{...ctx,a,p});
+ assert.match(direct(hod,{id:'synthetic',ward:'OPD'}),/Counselling/);
+ assert.equal(direct(hod,{id:'synthetic',ward:'OPD',dischargedAt:'2026-12-18'}),'');
+ assert.equal(direct({role:'Doctor'},{id:'synthetic'}),'');
+ const state=awaitSwitch=>runInNewContext(prefix+';signedAccount={role:"HOD",id:"hod"};role="HOD";render=()=>{};'+awaitSwitch,{...ctx});
+ assert.equal(state('switchRole("Counsellor");role'),'Counsellor');
+ assert.equal(state('visit={verified:true};switchRole("Counsellor");role'),'HOD');
+ assert.equal(state('switchRole("Resident");role'),'HOD');
+});
