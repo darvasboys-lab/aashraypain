@@ -552,10 +552,16 @@ button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 .opd-close-panel>small{display:block;margin:4px 0}
 
 
-/* HOD remains authenticated as HOD while choosing a clinical workflow. */
-.hod-workspace-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:4px;margin:0 0 12px;border:1px solid #d5dce6;border-radius:15px;background:rgba(255,255,255,.62);box-shadow:0 2px 7px #263e5910}
-.hod-workspace-tabs button{min-width:0;padding:8px 2px;font-size:clamp(11px,3vw,14px);font-weight:650;white-space:nowrap;border-radius:11px;border:0;background:transparent;color:#53657b;box-shadow:none}
-.hod-workspace-tabs button.active{background:#fff;color:#193b62;box-shadow:0 1px 5px #234f7330}
-.hod-workspace-tabs button:disabled{opacity:.65;cursor:default}
+/* Compact HOD workspace dropdown in the existing header controls. */
+.hod-workspace-select[hidden]{display:none}
+.hod-workspace-select{flex:0 0 auto;width:76px;min-width:0;height:44px;min-height:44px;padding:7px 8px;border:1px solid #d2dae4;border-radius:14px;background:linear-gradient(155deg,#fff,#edf1f6);box-shadow:inset 0 1px 0 #fff,0 2px 5px #34435712;color:#344357;font-size:13px;font-weight:700;cursor:pointer;appearance:auto;-webkit-appearance:menulist}
+.hod-workspace-select[data-workspace="Doctor"]{width:88px}
+.hod-workspace-select[data-workspace="Counsellor"]{width:112px}
+.hod-workspace-select[data-workspace="OT"]{width:65px}
+.hod-workspace-select:disabled{opacity:.65;cursor:default}
+@media(max-width:650px){.header-line:has(#hod-workspace:not([hidden])){flex-wrap:wrap;gap:6px}.header-line:has(#hod-workspace:not([hidden])) .brand{flex:1 0 100%}.header-line:has(#hod-workspace:not([hidden])) .header-actions{margin-left:auto;max-width:100%}}
+@media(max-width:480px){.header-actions:has(#hod-workspace:not([hidden])){gap:4px}.header-actions:has(#hod-workspace:not([hidden])) .settings-button{width:40px;min-width:40px;padding:6px}.hod-workspace-select{width:72px;font-size:12px;padding-inline:6px}.hod-workspace-select[data-workspace="Doctor"]{width:83px}.hod-workspace-select[data-workspace="Counsellor"]{width:104px}.hod-workspace-select[data-workspace="OT"]{width:60px}}
+@media(max-width:350px){.header-actions:has(#hod-workspace:not([hidden])) .settings-button{width:35px;min-width:35px;padding:5px}.hod-workspace-select[data-workspace="Counsellor"]{width:94px}}
+@media(forced-colors:active){.hod-workspace-select{background:ButtonFace;color:ButtonText;border-color:ButtonText;box-shadow:none}}
 .hod-clinical-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}
 .hod-clinical-actions button{min-width:0;white-space:normal;font-size:13px;line-height:1.25;padding:10px 5px}
