@@ -578,3 +578,13 @@ button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 @media(forced-colors:active){.hod-workspace-select{background:ButtonFace;color:ButtonText;border-color:ButtonText;box-shadow:none}}
 .hod-clinical-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}
 .hod-clinical-actions button{min-width:0;white-space:normal;font-size:13px;line-height:1.25;padding:10px 5px}
+
+/* HOD: assessed-patient counts only; clinical charts omit missing observations. */
+.analysis-kpis.analysis-count-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+.analysis-team-counts{display:grid;gap:9px;margin-top:13px}
+.analysis-team-counts>.row{font-size:12px;gap:8px}
+.analysis-team-counts strong{color:#344357;font-variant-numeric:tabular-nums;white-space:nowrap}
+.analysis-team-counts strong small{font-weight:500;color:#627186}
+.analysis-outcome .analysis-donut-layout{margin-top:9px}
+.analysis-outcome .analysis-legend{grid-template-columns:1fr}
+.analysis-empty{font-size:12px;color:#627186;margin:9px 0 2px;padding:11px;border-radius:12px;background:#edf1f6}

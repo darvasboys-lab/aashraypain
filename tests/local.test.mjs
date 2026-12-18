@@ -432,3 +432,49 @@ test('HOD header workspace dropdown is account-gated, has HOD default, and stays
  assert.equal(state('visit={verified:true};switchRole("Counsellor");role'),'HOD');
  assert.equal(state('switchRole("Resident");role'),'HOD');
 });
+
+test('HOD Smart Analysis charts count only documented observations; no pending or percentage slices',()=>{
+ const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const section=source.slice(source.indexOf('/* HOD Smart Analysis'),source.indexOf('function trackAnalysisDetail'));
+ const day='2026-12-18',previous='2026-12-17';
+ const patients=['zero','red','yellow','unassessed','historic','invalid','counselled','incomplete'].map(id=>({id,name:id,ward:'PHO',bed:id}));
+ const doctor=(id,day,score,state='Completed',scale='NRS',end=day+'T10:00:00Z')=>({id,day,role:'Doctor',state,score,scale,end,staff:'Test doctor'});
+ const counsellor=(id,day,category)=>({id,day,role:'Counsellor',state:'Completed',notes:'Child: psychological distress: '+category,staff:'Test counsellor',end:day+'T11:00:00Z'});
+ const records=[
+  doctor('zero',previous,6),doctor('zero',day,0),doctor('red',day,8),
+  doctor('yellow',previous,4,'Completed','FLACC'),doctor('yellow',day,2),
+  doctor('historic',previous,3),doctor('invalid',day,15),doctor('incomplete',day,0,'Not completed'),
+  counsellor('zero',previous,'Marked distress'),counsellor('zero',day,'Some distress'),
+  counsellor('counselled',day,'No concern reported / observed')
+ ];
+ const ctx={
+  patients,records,day,esc:x=>String(x??''),rolePresenceHtml:()=>'',wardName:x=>x,datefmt:x=>x,
+  isDeveloperAccount:()=>false,developerLast:()=>0,staffLoaded:true,staffError:null
+ };
+ const result=runInNewContext(section+`
+  const d=buildSmartAnalysis(patients,records,[],day);
+  const empty=buildSmartAnalysis(patients,[],[],day);
+  ({overview:analysisOverview(d),staff:analysisStaff(d),empty:analysisOverview(empty),
+    pain:analysisChartTotal(d.painCounts,analysisRecordedPainTones),
+    progress:analysisChartTotal(d.painChange,analysisComparableChanges),
+    distress:analysisChartTotal(d.stressChange,analysisComparableChanges),
+    seen:d.seen,cohort:d.total,storedPending:d.painCounts.pending})
+ `,ctx);
+ assert.equal(result.cohort,8);
+ assert.equal(result.pain,3); // A valid zero is assessed; prior-day-only, invalid and absent scores are excluded.
+ assert.equal(result.storedPending,5); // Existing underlying reporting and clinical history remain intact.
+ assert.equal(result.progress,1); // Different scales and missing comparisons are excluded.
+ assert.equal(result.distress,1);
+ assert.equal(result.seen,5); // Unique children with completed visits across disciplines.
+ assert.match(result.overview,/Pain distribution · 3 patients: Green · 0 1, Yellow · 1–3 1, Orange · 4–6 0, Red · 7\+ 1/);
+ assert.match(result.overview,/Pain change · 1 patient: Reduced 1, Unchanged 0, Increased 0/);
+ assert.match(result.overview,/Child distress change · 1 patient: Reduced 1, Unchanged 0, Increased 0/);
+ assert.doesNotMatch(result.overview,/%|Pending|Not comparable|coverage|Not completed|of 8/);
+ assert.doesNotMatch(result.staff,/%|title="Pending"|analysis-percent/);
+ assert.match(result.empty,/No assessed patients on this date/);
+ assert.match(result.empty,/No comparable pain scores on this date/);
+ assert.doesNotMatch(result.empty,/conic-gradient/);
+ const render=source.slice(source.indexOf('function renderProgress('),source.indexOf('async function api('));
+ assert.equal(runInNewContext(render+';renderProgress([])',{role:'HOD'}),'');
+ assert.equal(runInNewContext(render+';renderProgress([])',{role:'Counsellor',doctorOverviewEnabled:()=>false,progressLine:()=>'<div>Daily progress</div>'}),'<div class="daily-progress"><div>Daily progress</div></div>');
+});
