@@ -1,4 +1,6 @@
+import {istDay} from './scoring.mjs';
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
+export const OPD_LIST_HEADERS=['Registration date (IST)','Patient name','Parent / caregiver name','Diagnosis','Assessment instrument','Score','Counselling status','Encounter status','Assessment date (IST)','Encounter ID','Assessment ID'];
 export const OPD_HEADERS=['Assessment date (IST)','Patient name','Parent / caregiver name','Diagnosis','Assessment instrument','Score','Encounter ID','Assessment ID'];
 const tidy=(value,max)=>{
  if(typeof value!=='string'||!value.trim()||value.length>max||/[\u0000-\u001f\u007f]/.test(value))throw Error('Enter complete OPD register details');
@@ -13,11 +15,29 @@ export function validateOpdRegister(raw){
  return {parentName,diagnosis,instrument,score};
 }
 const validSecret=env=>typeof env.AASHRAY_OPD_EXPORT_TOKEN==='string'&&/^[a-f0-9]{64}$/.test(env.AASHRAY_OPD_EXPORT_TOKEN)&&env.AASHRAY_OPD_EXPORT_TOKEN!==env.AASHRAY_REPORT_TOKEN;
+const latestOutcomeId="(SELECT v.id FROM visits v WHERE v.admission_id=a.id AND v.role='Counsellor' AND v.ended_at IS NOT NULL ORDER BY v.ended_at DESC,v.id DESC LIMIT 1)";
+const latestRegisterId="(SELECT v.id FROM visits v JOIN opd_register r ON r.visit_id=v.id WHERE v.admission_id=a.id AND v.role='Counsellor' AND v.state='Completed' ORDER BY v.ended_at DESC,v.id DESC LIMIT 1)";
+const rosterVersion=`json_array(a.admitted_at,a.discharged_at,${latestOutcomeId},${latestRegisterId})`;
+const rosterVerified=`EXISTS(SELECT 1 FROM opd_patient_list_receipts pr WHERE pr.admission_id=a.id AND pr.snapshot_version=${rosterVersion})`;
+const rosterState=`SELECT a.id,a.admitted_at,a.discharged_at,p.name,latest.state AS outcome,
+ registered.id AS assessment_id,registered.day AS assessment_day,r.parent_name,r.diagnosis,r.instrument,r.score,
+ json_array(a.admitted_at,a.discharged_at,latest.id,registered.id) AS snapshot_version,pr.snapshot_version AS verified_version
+ FROM admissions a JOIN patients p ON p.id=a.patient_id
+ LEFT JOIN visits latest ON latest.id=${latestOutcomeId}
+ LEFT JOIN visits registered ON registered.id=${latestRegisterId}
+ LEFT JOIN opd_register r ON r.visit_id=registered.id
+ LEFT JOIN opd_patient_list_receipts pr ON pr.admission_id=a.id
+ WHERE a.ward='OPD'`;
+const pendingRoster=`SELECT * FROM (${rosterState}) WHERE verified_version IS NULL OR verified_version<>snapshot_version`;
+const rosterValues=r=>[istDay(r.admitted_at),r.name,r.parent_name??'',r.diagnosis??'',r.instrument??'',r.score??'',
+ r.outcome==='Completed'?(r.assessment_id?'Completed':'Completed – details not recorded'):(r.outcome||'Pending counselling'),
+ r.discharged_at?'Closed':'Active',r.assessment_day??'',r.id,r.assessment_id??''];
 const readyClause=`EXISTS(SELECT 1 FROM opd_register r JOIN visits v ON v.id=r.visit_id
  WHERE v.admission_id=a.id AND v.role='Counsellor' AND v.state='Completed' AND r.exported_at IS NOT NULL
  AND v.id=(SELECT latest.id FROM visits latest WHERE latest.admission_id=a.id AND latest.role='Counsellor' AND latest.state='Completed' ORDER BY latest.ended_at DESC,latest.id DESC LIMIT 1))
  AND NOT EXISTS(SELECT 1 FROM opd_register pending JOIN visits pv ON pv.id=pending.visit_id WHERE pv.admission_id=a.id AND pending.exported_at IS NULL)
- AND NOT EXISTS(SELECT 1 FROM visits open WHERE open.admission_id=a.id AND open.ended_at IS NULL)`;
+ AND NOT EXISTS(SELECT 1 FROM visits open WHERE open.admission_id=a.id AND open.ended_at IS NULL)
+ AND ${rosterVerified}`;
 const REQUEST_WINDOW_MS=15*60*1000;
 const activeManual=`SELECT id,requested_at,expires_at,completed_at,expired_at FROM opd_manual_sync_requests
  WHERE completed_at IS NULL AND expired_at IS NULL AND expires_at>?`;
@@ -41,9 +61,9 @@ export async function requestOpdSync(env,actor,now=Date.now()){
  return reply({ok:true,manualSync:publicManual(row,now)},202);
 }
 export async function opdStatus(env,now=Date.now()){
- const row=await env.DB.prepare(`SELECT COUNT(*) AS total,COALESCE(SUM(CASE WHEN ${readyClause} THEN 1 ELSE 0 END),0) AS ready FROM admissions a WHERE a.ward='OPD' AND a.discharged_at IS NULL`).first();
+ const row=await env.DB.prepare(`SELECT COUNT(*) AS total,COALESCE(SUM(CASE WHEN ${readyClause} THEN 1 ELSE 0 END),0) AS ready,COALESCE(SUM(CASE WHEN ${rosterVerified} THEN 1 ELSE 0 END),0) AS names_synced,COALESCE(SUM(CASE WHEN ${latestRegisterId} IS NOT NULL THEN 1 ELSE 0 END),0) AS register_available FROM admissions a WHERE a.ward='OPD' AND a.discharged_at IS NULL`).first();
  const latest=await env.DB.prepare(latestManual).first();
- return {enabled:validSecret(env),total:Number(row.total),ready:Number(row.ready),manualSync:publicManual(latest,now)};
+ return {enabled:validSecret(env),total:Number(row.total),ready:Number(row.ready),namesSynced:Number(row.names_synced),registerAvailable:Number(row.register_available),manualSync:publicManual(latest,now)};
 }
 export async function closeOpd(env,actor,expected,now=Date.now()){
  if(!validSecret(env))return reply({error:'OPD register sync is not enabled'},409);
@@ -74,29 +94,40 @@ export async function opdExportRoute(req,env,now=Date.now()){
  try{
   // Manual polling is token-authenticated and cannot fetch patient rows without a live staff request.
   const request=manual?await env.DB.prepare(activeManual).bind(now).first():null;
-  if(manual&&!request)return req.method==='GET'?reply({version:1,requestId:null,headers:OPD_HEADERS,rows:[]}):reply({error:'Manual request expired or already completed'},409);
+  if(manual&&!request)return req.method==='GET'?reply({version:1,requestId:null,headers:OPD_HEADERS,rows:[],rosterHeaders:OPD_LIST_HEADERS,rosterRows:[]}):reply({error:'Manual request expired or already completed'},409);
   if(req.method==='GET'){
-   const result=await env.DB.prepare(allPending+' ORDER BY v.ended_at,v.id LIMIT 100').all();
-   return reply({version:1,...(manual?{requestId:request.id}:{}),headers:OPD_HEADERS,rows:await Promise.all(result.results.map(async r=>{const row=values(r);return {values:row,digest:await digest(row)}}))});
+   // Bound the combined batch to keep database operations within free Worker limits.
+   const roster=await env.DB.prepare(pendingRoster+' ORDER BY admitted_at,id LIMIT 40').all();
+   const result=await env.DB.prepare(allPending+' ORDER BY v.ended_at,v.id LIMIT ?').bind(40-roster.results.length).all();
+   return reply({version:1,...(manual?{requestId:request.id}:{}),headers:OPD_HEADERS,rows:await Promise.all(result.results.map(async r=>{const row=values(r);return {values:row,digest:await digest(row)}})),rosterHeaders:OPD_LIST_HEADERS,rosterRows:await Promise.all(roster.results.map(async r=>{const row=rosterValues(r);return {values:row,digest:await digest(row)}}))});
   }
-  const raw=await req.text();if(raw.length>16000)return reply({error:'Request too large'},413);
-  const {receipts,requestId}=JSON.parse(raw);
+  const raw=await req.text();if(raw.length>32000)return reply({error:'Request too large'},413);
+  const {receipts,rosterReceipts=[],requestId}=JSON.parse(raw);
   if(manual&&requestId!==request.id)return reply({error:'Manual request changed. Retry the sync.'},409);
-  if(!Array.isArray(receipts)||(!manual&&receipts.length<1)||receipts.length>100||new Set(receipts.map(x=>x?.id)).size!==receipts.length||receipts.some(x=>typeof x?.id!=='string'||!/^[-a-zA-Z0-9]{1,100}$/.test(x.id)||!/^([a-f0-9]{64})$/.test(x.digest)))return reply({error:'Invalid receipts'},400);
+  const validReceipts=list=>Array.isArray(list)&&list.length<=40&&new Set(list.map(x=>x?.id)).size===list.length&&!list.some(x=>typeof x?.id!=='string'||!/^[-a-zA-Z0-9]{1,100}$/.test(x.id)||!/^([a-f0-9]{64})$/.test(x.digest));
+  if(!validReceipts(receipts)||!validReceipts(rosterReceipts)||receipts.length+rosterReceipts.length>40||(!manual&&!receipts.length&&!rosterReceipts.length))return reply({error:'Invalid receipts'},400);
   const statements=[];
+  const lookup=async(base,column,list)=>list.length?new Map((await env.DB.prepare(base+' AND '+column+' IN ('+list.map(()=>'?').join(',')+')').bind(...list.map(x=>x.id)).all()).results.map(r=>[r.id,r])):new Map();
+  const [registerById,rosterById]=await Promise.all([lookup(allPending.replace(' AND r.exported_at IS NULL',''),'v.id',receipts),lookup(rosterState,'a.id',rosterReceipts)]);
   for(const x of receipts){
-   const r=await env.DB.prepare(allPending.replace(' AND r.exported_at IS NULL','')+' AND v.id=?').bind(x.id).first();
+   const r=registerById.get(x.id);
    if(!r||await digest(values(r))!==x.digest)return reply({error:'Receipt does not match register'},409);
    statements.push(env.DB.prepare('UPDATE opd_register SET exported_at=? WHERE visit_id=? AND exported_at IS NULL').bind(new Date(now).toISOString(),x.id));
   }
+  for(const x of rosterReceipts){
+   const r=rosterById.get(x.id);
+   if(!r||await digest(rosterValues(r))!==x.digest)return reply({error:'Receipt does not match patient list'},409);
+   statements.push(env.DB.prepare(`INSERT INTO opd_patient_list_receipts(admission_id,snapshot_version,digest,exported_at) VALUES(?,?,?,?)
+    ON CONFLICT(admission_id) DO UPDATE SET snapshot_version=excluded.snapshot_version,digest=excluded.digest,exported_at=excluded.exported_at`).bind(r.id,r.snapshot_version,x.digest,new Date(now).toISOString()));
+  }
   if(statements.length)await env.DB.batch(statements);
   let complete=false;
-  // Recheck the entire pending register atomically. A newly completed assessment or >100-row
+  // Recheck the entire pending register atomically. A newly completed assessment or larger
   // backlog keeps the job queued for the next poll; an empty batch never claims unsaved rows.
   if(manual){
-   const done=await env.DB.prepare(`UPDATE opd_manual_sync_requests SET completed_at=? WHERE id=? AND completed_at IS NULL AND expired_at IS NULL AND expires_at>? AND NOT EXISTS(${allPending})`).bind(now,request.id,now).run();
+   const done=await env.DB.prepare(`UPDATE opd_manual_sync_requests SET completed_at=? WHERE id=? AND completed_at IS NULL AND expired_at IS NULL AND expires_at>? AND NOT EXISTS(${allPending}) AND NOT EXISTS(${pendingRoster})`).bind(now,request.id,now).run();
    complete=done.meta.changes===1;
   }
-  return reply({ok:true,count:receipts.length,...(manual?{complete}:{})});
+  return reply({ok:true,count:receipts.length,rosterCount:rosterReceipts.length,...(manual?{complete}:{})});
  }catch{return reply({error:'OPD register sync failed'},500)}
 }
