@@ -699,3 +699,10 @@ html:has(#app-update:not([hidden])){overscroll-behavior-y:contain}
 .recipient-help{display:block;clear:both;margin:2px 0 8px;font-size:12px;line-height:1.45;color:#546981}
 .ward-opd-summary{border-top:1px solid #e2e8ef;margin-top:12px}
 .ward-opd-summary summary{padding:12px 0 2px;cursor:pointer;color:#435871}
+
+.opd-sync-actions .opd-pending-close{background:#fff5df;color:#794707;border:1px solid #e6c686;box-shadow:0 3px 0 #e4d1b0}
+.opd-followup{margin:10px 0;padding:10px 12px;background:#fcf8ef;border:1px solid #e5d7be;border-radius:14px;font-size:13px}
+.opd-followup summary{font-weight:650;cursor:pointer;padding:5px 0}
+.opd-followup div{max-height:44vh;overflow:auto}
+.opd-followup button{display:grid;gap:4px;width:100%;text-align:left;margin:6px 0;overflow-wrap:anywhere}
+.opd-followup button small{color:#52657a;font-weight:500}
