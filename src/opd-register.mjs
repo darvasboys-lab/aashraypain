@@ -60,16 +60,49 @@ export async function requestOpdSync(env,actor,now=Date.now()){
  if(!row)return reply({error:'Unable to queue manual sync. Refresh before retrying.'},409);
  return reply({ok:true,manualSync:publicManual(row,now)},202);
 }
-export async function opdStatus(env,now=Date.now()){
- const {results}=await env.DB.prepare(`SELECT a.id,a.admitted_at,
+// Stable order lets the confirmation bind to this exact set of encounters and open visits.
+const opdCohort=`SELECT a.id,a.admitted_at,
   (${readyClause}) AS ready,(${rosterVerified}) AS synced,${latestRegisterId} IS NOT NULL AS registered,
-  EXISTS(SELECT 1 FROM visits v WHERE v.admission_id=a.id AND v.ended_at IS NULL) AS unfinished
-  FROM admissions a WHERE a.ward='OPD' AND a.discharged_at IS NULL ORDER BY a.admitted_at,a.id`).all();
+  (SELECT group_concat(id,',') FROM (SELECT id FROM visits WHERE admission_id=a.id AND ended_at IS NULL ORDER BY id)) AS unfinished
+  FROM admissions a WHERE a.ward='OPD' AND a.discharged_at IS NULL ORDER BY a.admitted_at,a.id`;
+const cohortQuery=`SELECT json_group_array(json_array(id,admitted_at,ready,synced,registered,unfinished)) AS snapshot FROM (${opdCohort})`;
+async function readCohort(env){
+ const {snapshot}=await env.DB.prepare(cohortQuery).first();
+ const results=JSON.parse(snapshot).map(([id,admitted_at,ready,synced,registered,unfinished])=>({id,admitted_at,ready,synced,registered,unfinished}));
+ return {results,snapshot,revision:await digest(snapshot)};
+}
+export async function pendingClosedOpd(env){
+ const {results}=await env.DB.prepare(`SELECT a.id,
+  EXISTS(SELECT 1 FROM visits v WHERE v.admission_id=a.id AND v.ended_at IS NULL) AS unfinished,
+  ${latestRegisterId} IS NULL AS missing,
+  NOT (${rosterVerified}) AS rosterPending,
+  EXISTS(SELECT 1 FROM opd_register r JOIN visits v ON v.id=r.visit_id WHERE v.admission_id=a.id AND r.exported_at IS NULL) AS exportPending
+  FROM admissions a WHERE a.ward='OPD' AND a.discharged_at IS NOT NULL ORDER BY a.discharged_at DESC,a.id`).all();
+ return reply({rows:results.map(r=>({id:r.id,reasons:[
+  r.unfinished?'Unfinished visit':'',r.missing?'Counselling register incomplete':'',
+  r.rosterPending?'Closed list sync pending':'',r.exportPending?'Assessment sync pending':''
+ ].filter(Boolean)})).filter(r=>r.reasons.length)});
+}
+export async function closePendingOpd(env,actor,body,now=Date.now()){
+ const {results,snapshot,revision}=await readCohort(env);
+ const pending=results.filter(x=>!x.ready).length;
+ const stale=()=>reply({error:'OPD records changed. Review the refreshed list and confirm again.'},409);
+ if(!results.length||body.expected!==results.length||body.pending!==pending||body.revision!==revision)return stale();
+ // The discharge trigger closes access to unfinished forms. Do not edit visits, scores or export receipts.
+ const out=await env.DB.prepare(`WITH current_list AS MATERIALIZED (${cohortQuery})
+  UPDATE admissions SET discharged_at=?,discharged_by=?
+  WHERE ward='OPD' AND discharged_at IS NULL AND (SELECT snapshot FROM current_list)=?`)
+  .bind(new Date(now).toISOString(),actor,snapshot).run();
+ if(out.meta.changes!==results.length)return stale();
+ return reply({ok:true,closed:out.meta.changes,pending});
+}
+export async function opdStatus(env,now=Date.now()){
+ const {results,revision}=await readCohort(env);
  const latest=await env.DB.prepare(latestManual).first();
  const blockers=results.filter(r=>!r.ready).map(r=>({id:r.id,reason:r.unfinished?'Unfinished visit':
   !r.registered?'Counselling register incomplete':!r.synced?'Patient list sync pending':'Assessment sync pending'}));
  const today=istDay(now);
- return {enabled:validSecret(env),total:results.length,ready:results.length-blockers.length,
+ return {revision,unfinishedCount:results.filter(r=>r.unfinished).length,enabled:validSecret(env),total:results.length,ready:results.length-blockers.length,
   namesSynced:results.filter(r=>r.synced).length,registerAvailable:results.filter(r=>r.registered).length,
   earlier:results.filter(r=>istDay(r.admitted_at)<today).length,blockers,manualSync:publicManual(latest,now)};
 }

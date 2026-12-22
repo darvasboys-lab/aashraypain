@@ -1,6 +1,6 @@
 import {validateWardCounsellorDetails} from './counsellor-details.mjs';
 import {correctPatientDetails,releasePatientBed} from './patient-management.mjs';
-import {validateOpdRegister,opdStatus,closeOpd,opdExportRoute,requestOpdSync} from './opd-register.mjs';
+import {validateOpdRegister,opdStatus,closeOpd,closePendingOpd,pendingClosedOpd,opdExportRoute,requestOpdSync} from './opd-register.mjs';
 import {reportingRoute} from './reporting.mjs';
 import {dailySheets} from './daily-sheets.mjs';
 import {specialist} from '../public/specialist.mjs';
@@ -108,8 +108,13 @@ export default {async scheduled(event,env){
   if(!canManageOpd(account))return json({error:'Approved clinical staff only'},403);
   return await requestOpdSync(env,account.id);
  }
+ if(url.pathname==='/api/opd/closed-review'){
+  if(!['Doctor','HOD'].includes(account?.role))return json({error:'Archive access required'},403);
+  return await pendingClosedOpd(env);
+ }
  if(url.pathname==='/api/opd/close'){
   if(!canManageOpd(account))return json({error:'Approved clinical staff only'},403);
+  if(b.confirmation==='CLOSE OPD WITH PENDING WORK')return await closePendingOpd(env,account.id,b);
   if(b.confirmation!=='CLOSE OPD')return json({error:'Confirm OPD closure'},400);
   return closeOpd(env,account.id,b.expected);
  }

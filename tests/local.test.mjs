@@ -216,6 +216,35 @@ test('assigned counsellors have separate authenticated data and write access; HO
   assert.equal((await call('opd/request-sync',{},cookies[user])).status,202);
   assert.equal((await call('opd/close',confirm,cookies[user])).status,409);
  }
+ // Synthetic closure with a pending sync, an unexported assessment, and a newly opened visit.
+ const manualBody=s=>({confirmation:'CLOSE OPD WITH PENDING WORK',expected:s.total,pending:s.total-s.ready,revision:s.revision});
+ const oldStatus=(await (await call('data',null,cookies.scopeward)).json()).opdClosure;
+ assert.equal((await call('opd/close',{...manualBody(oldStatus),revision:'wrong'},cookies.scopeward)).status,409);
+ db.exec('SAVEPOINT before_unfinished');
+ db.prepare("INSERT INTO visits(id,admission_id,role,staff_id,started_at) VALUES('pending-opd',?,'Doctor','SAMPLE',?)").run(opd.id,new Date().toISOString());
+ assert.equal((await call('opd/close',manualBody(oldStatus),cookies.scopeward)).status,409);
+ const current=(await (await call('data',null,cookies.scopeot)).json()).opdClosure;
+ assert.ok(current.unfinishedCount>0);
+ assert.equal((await call('opd/close',{...manualBody(current),pending:-1},cookies.scopeot)).status,409);
+ const oldHistory=db.prepare('SELECT * FROM visits WHERE admission_id=? ORDER BY id').all(opd.id);
+ for(const user of ['scopeopd','scopeward','scopeot','scopehod']){
+  db.exec('SAVEPOINT close_pending');
+  const closed=await call('opd/close',manualBody(current),cookies[user]);
+  assert.equal(closed.status,200,await closed.clone().text());
+  assert.equal((await closed.json()).closed,current.total);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM admissions WHERE ward='OPD' AND discharged_at IS NULL").get().n,0);
+  assert.equal(db.prepare('SELECT discharged_at FROM admissions WHERE id=?').get(ward.id).discharged_at,null);
+  assert.equal(db.prepare('SELECT discharged_by FROM admissions WHERE id=?').get(opd.id).discharged_by,ids[user]);
+  assert.deepEqual(db.prepare('SELECT * FROM visits WHERE admission_id=? ORDER BY id').all(opd.id),oldHistory);
+  assert.equal(db.prepare('SELECT exported_at FROM opd_register WHERE visit_id=?').get(v.id).exported_at,null);
+  assert.equal((await call('opd/closed-review',{},cookies.scopeward)).status,403);
+  const review=await (await call('opd/closed-review',{},cookies.scopehod)).json();
+  const reasons=review.rows.find(x=>x.id===opd.id).reasons;
+  assert.ok(reasons.includes('Unfinished visit'));assert.ok(reasons.includes('Assessment sync pending'));
+  assert.equal((await call('opd/close',manualBody(current),cookies[user])).status,409);
+  db.exec('ROLLBACK TO close_pending; RELEASE close_pending');
+ }
+ db.exec('ROLLBACK TO before_unfinished; RELEASE before_unfinished');
  delete henv.AASHRAY_OPD_EXPORT_TOKEN;
 
  const before=db.prepare('SELECT role,staff_account_id,ended_at FROM visits WHERE id=?').get(v.id);
@@ -252,7 +281,7 @@ test('resident requires HOD approval and cannot mutate or access private clinica
  const data=await (await call('data',null,rc)).json();assert.ok(data.patients.length);assert.deepEqual(data.archivedPatients,[]);
  assert.ok(data.patients.every(p=>!('crLast4' in p)));
  assert.ok(data.records.every(r=>r.role==='Doctor'&&!('notes' in r)&&!('plan' in r)&&!('items' in r)&&!('staff' in r)));
- for(const path of ['register','start','finish','patient/edit','discharge','purge-discharged','opd/add-slot','opd/close','opd/request-sync','hod-review','hod-review/ack','auth/staff','auth/staff-action','auth/messages/contacts','auth/messages/send']){
+ for(const path of ['register','start','finish','patient/edit','discharge','purge-discharged','opd/add-slot','opd/close','opd/closed-review','opd/request-sync','hod-review','hod-review/ack','auth/staff','auth/staff-action','auth/messages/contacts','auth/messages/send']){
   assert.equal((await call(path,{role:'HOD',id},rc)).status,403,path);
  }
  assert.equal((await call('auth/presence',{},rc)).status,200);
@@ -350,19 +379,19 @@ test('UI exposes correction and release buttons to inpatient care team only',()=
 test('manual sync button is alongside verified close action with pending state and matching role gate',()=>{
  const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),prefix=source.slice(0,source.indexOf("document.querySelector('#inbox-dialog').addEventListener"));
  const check=(a,inputStatus)=>runInNewContext(prefix+';signedAccount=a;opdClosure=inputStatus;opdClosePanel()',{location:{pathname:'/'},localStorage:{getItem:()=>null},a,inputStatus});
- const status={enabled:true,total:3,ready:1,namesSynced:2,manualSync:null};
+ const status={enabled:true,total:3,ready:1,namesSynced:2,manualSync:null,revision:'demo'};
  const doc=check({role:'Doctor'},status);
- assert.match(doc,/2\/3 patient names synced · 1\/3 ready to close/);assert.match(doc,/opd-sync-actions/);assert.match(doc,/requestManualOpdSync\(\)">Sync now/);assert.match(doc,/closeOpdToday\(\)" disabled>Close OPD for Today/);
+ assert.match(doc,/2\/3 patient names synced · 1\/3 ready to close/);assert.match(doc,/opd-sync-actions/);assert.match(doc,/requestManualOpdSync\(\)">Sync now/);assert.match(doc,/closeOpdToday\(\)">Close OPD anyway/);
  const queued=check({role:'HOD'},{...status,manualSync:{state:'pending'}});
  assert.match(queued,/requestManualOpdSync\(\)" disabled>Sync queued/);
  assert.match(queued,/Waiting for Sheets verification/);
  const namesOnly=check({role:'HOD'},{...status,namesSynced:3,ready:0});
  assert.match(namesOnly,/class="opd-sync-verified"/);assert.match(namesOnly,/>✓ Names synced<\/button>/);
- assert.match(namesOnly,/closeOpdToday\(\)" disabled>Close OPD for Today/);assert.match(namesOnly,/Closure still requires verified counselling details and no unfinished visits/);
+ assert.match(namesOnly,/closeOpdToday\(\)">Close OPD anyway/);assert.match(namesOnly,/Closing now locks unfinished visits/);
  const ready=check({role:'HOD'},{...status,namesSynced:3,ready:3});assert.match(ready,/>✓ Synced<\/button>/);assert.match(ready,/closeOpdToday\(\)">Close OPD for Today/);assert.match(ready,/Ready to close/);
  const changed=check({role:'HOD'},{...status,total:4,namesSynced:3,ready:3});assert.doesNotMatch(changed,/opd-sync-verified/);assert.match(changed,/>Sync now<\/button>/);
  const empty=check({role:'HOD'},{...status,total:0,namesSynced:0,ready:0});assert.doesNotMatch(empty,/opd-sync-verified/);
- const queuedReady=check({role:'HOD'},{...status,namesSynced:3,ready:3,manualSync:{state:'pending'}});assert.doesNotMatch(queuedReady,/opd-sync-verified/);assert.match(queuedReady,/closeOpdToday\(\)" disabled>Close OPD for Today/);
+ const queuedReady=check({role:'HOD'},{...status,namesSynced:3,ready:3,manualSync:{state:'pending'}});assert.doesNotMatch(queuedReady,/opd-sync-verified/);assert.match(queuedReady,/closeOpdToday\(\)">Close OPD anyway/);
  assert.match(check({role:'Counsellor'},status),/Sync now/);
  assert.match(check({role:'Counsellor',counsellorScope:'Ward'},status),/Sync now/);
  assert.match(check({role:'OT'},status),/Sync now/);
@@ -788,4 +817,21 @@ test('compose keeps multiple choices across staff refresh and removes unavailabl
  run("chooseMessageRecipient('b',true);mailContacts.pop();paintMessageRecipients()");
  assert.equal(count.textContent,'1 selected');assert.match(error.textContent,/no longer available/);
  run('clearRecipients()');assert.equal(btn.disabled,true);assert.equal(count.textContent,'0 selected');
+});
+
+test('closing with pending work requires explicit confirmation and sends the reviewed revision',async()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const ui=src.slice(0,src.indexOf("document.querySelector('#inbox-dialog').addEventListener"));
+ const calls=[],prompts=[];
+ const ctx={location:{pathname:'/'},localStorage:{getItem:()=>null},alert:()=>{},
+  confirm:message=>{prompts.push(message);return false},calls};
+ runInNewContext(ui+`;signedAccount={role:'OT',id:'test'};opdClosure={revision:'v1',enabled:true,total:10,earlier:3,ready:8,namesSynced:9,unfinishedCount:1,manualSync:{state:'pending'}};
+  render=()=>{};load=async()=>{};api=async(path,body)=>{calls.push({path,body});return {closed:10}}`,ctx);
+ await runInNewContext('closeOpdToday()',ctx);
+ assert.equal(calls.length,0);assert.match(prompts[0],/3 from earlier days/);
+ assert.match(prompts[0],/2 records pending/);assert.match(prompts[0],/unsaved entries cannot be recovered/);
+ ctx.confirm=()=>true;
+ await runInNewContext('closeOpdToday()',ctx);
+ assert.equal(calls.length,1);assert.equal(calls[0].body.confirmation,'CLOSE OPD WITH PENDING WORK');
+ assert.equal(calls[0].body.revision,'v1');assert.equal(calls[0].body.pending,2);
 });

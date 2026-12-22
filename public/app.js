@@ -56,7 +56,7 @@ function renderProgress(ps){if(role==='HOD')return '<div class="daily-progress">
 async function api(path,body){if(globalThis.AASHRAY_PREVIEW)return globalThis.AASHRAY_PREVIEW.api(path,body,role);let r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});let x=await r.json();if(!r.ok){if(r.status===401&&authReady&&signedAccount&&path!=='auth/login'){signedAccount=null;clearSessionView();showLogin('Session expired. Sign in again.')}throw Object.assign(Error(x.error||'Request failed'),{conflict:path==='register'&&r.status===409&&Array.isArray(x.matches)?x:null})}return x}
 function applyData(d){opdClosure=d.opdClosure||null;patients=d.patients;archivedPatients=d.archivedPatients||[];records=d.records;wards=d.wards;beds=d.beds;demoDay=d.day;lastSnapshot=JSON.stringify(d);if(signedAccount?.role==='Counsellor'&&signedAccount.counsellorScope==='OPD'){ward='OPD';bedDirectoryWard='OPD'}else if(ward!=='All wards'&&!wards.some(w=>w.name===ward)){ward='All wards';bedDirectoryWard=null}}
 async function load(){applyData(await api('data'))}
-function canRefresh(){return !!signedAccount&&(screen==='list'||screen==='analysis')&&!document.hidden&&!document.querySelector('#patient-search[open],#patient-edit-dialog[open],.opd-blockers[open]')&&!document.querySelector('#settings-dialog').open&&document.activeElement?.tagName!=='SELECT'&&document.activeElement?.id!=='review-pass'&&!hodReviewBusy}
+function canRefresh(){return !!signedAccount&&(screen==='list'||screen==='analysis')&&!document.hidden&&!document.querySelector('#patient-search[open],#patient-edit-dialog[open],.opd-blockers[open],.opd-followup[open]')&&!document.querySelector('#settings-dialog').open&&document.activeElement?.tagName!=='SELECT'&&document.activeElement?.id!=='review-pass'&&!hodReviewBusy}
 async function refreshShared(){if(refreshing||!canRefresh())return;refreshing=true;const accountId=signedAccount?.id;try{const d=await api('data');if(signedAccount?.id===accountId&&canRefresh()&&JSON.stringify(d)!==lastSnapshot){applyData(d);render()}}catch{}finally{refreshing=false}}
 const daily=(id,r)=>records.filter(x=>x.id===id&&x.day===demoDay&&x.role===r).at(-1);
 const complete=(id,r)=>daily(id,r)?.state==='Completed';const patient=()=>patients.find(p=>p.id===pid)||archivedPatients.find(p=>p.id===pid);
@@ -203,10 +203,11 @@ function opdClosePanel(){
  const namesVerified=enabled&&total>0&&namesSynced===total;
  const fullyReady=namesVerified&&ready===total;
  const can=fullyReady&&!busy,verified=namesVerified&&!busy;
+ const manual=total>0&&!can&&!opdSyncing&&!opdClosing&&!!opdClosure.revision;
  const syncLabel=opdSyncing?'Requesting…':queued?'Sync queued…':verified?(fullyReady?'✓ Synced':'✓ Names synced'):'Sync now';
  const syncStatus=queued?'Manual sync queued. Waiting for Sheets verification.':manualSync?.state==='expired'&&!fullyReady?'Manual sync not verified. Retry or check Apps Script executions.':manualSync?.state==='completed'?'Last manual sync verified · '+summaryDay(manualSync.completedAt)+' '+datefmt(manualSync.completedAt):'';
- const closeNote=can?'All OPD records verified. Ready to close.':verified&&!fullyReady?'Names saved. Closure still requires verified counselling details and no unfinished visits.':'';
- return '<div class="formrow opd-close-panel"><strong>OPD</strong><small>'+(!enabled?'OPD register sync not enabled':namesSynced+'/'+total+' patient names synced · '+ready+'/'+total+' ready to close')+'</small><div class="opd-sync-actions"><button type="button"'+(verified?' class="opd-sync-verified" title="Names verified in Google Sheets. Tap to check again."':'')+' onclick="requestManualOpdSync()"'+(enabled&&!busy?'':' disabled')+'>'+syncLabel+'</button><button type="button" class="primary" onclick="closeOpdToday()"'+(can?'':' disabled')+'>Close OPD for Today</button></div>'+(closeNote?'<small class="opd-close-note'+(can?' opd-close-ready':'')+'" role="status">'+esc(closeNote)+'</small>':'')+(syncStatus?'<small role="status">'+esc(syncStatus)+'</small>':'')+opdBlockers(opdClosure)+'</div>';
+ const closeNote=can?'All OPD records verified. Ready to close.':manual?'Closing now locks unfinished visits. Save open forms first.':'';
+ return '<div class="formrow opd-close-panel"><strong>OPD</strong><small>'+(!enabled?'OPD register sync not enabled':namesSynced+'/'+total+' patient names synced · '+ready+'/'+total+' ready to close')+'</small><div class="opd-sync-actions"><button type="button"'+(verified?' class="opd-sync-verified" title="Names verified in Google Sheets. Tap to check again."':'')+' onclick="requestManualOpdSync()"'+(enabled&&!busy?'':' disabled')+'>'+syncLabel+'</button><button type="button" class="'+(manual?'opd-pending-close':'primary')+'" onclick="closeOpdToday()"'+(can||manual?'':' disabled')+'>'+(manual?'Close OPD anyway':'Close OPD for Today')+'</button></div>'+(closeNote?'<small class="opd-close-note'+(can?' opd-close-ready':'')+'" role="status">'+esc(closeNote)+'</small>':'')+(syncStatus?'<small role="status">'+esc(syncStatus)+'</small>':'')+opdBlockers(opdClosure)+'</div>';
 }
 async function requestManualOpdSync(){
  const actor=signedAccount?.id;
@@ -222,10 +223,31 @@ async function requestManualOpdSync(){
 }
 async function closeOpdToday(){
  const status=opdClosure,actor=signedAccount?.id;
- if(opdClosing||opdSyncing||!status?.enabled||status.manualSync?.state==='pending'||!status.total||status.total!==status.ready||status.namesSynced!==status.total||!canManageOpd())return;
- if(!confirm('Close all '+status.total+' active OPD records, including '+(status.earlier??0)+' from earlier days? This frees their slots and preserves assessment history.'))return;
+ if(opdClosing||opdSyncing||!status?.total||!canManageOpd())return;
+ const pending=status.total-status.ready;
+ const override=pending>0||!status.enabled||status.manualSync?.state==='pending'||status.namesSynced!==status.total;
+ const intro='Close all '+status.total+' active OPD records, including '+(status.earlier??0)+' from earlier days?';
+ const payload={expected:status.total,confirmation:'CLOSE OPD'};
+ if(override){
+  if(!status.revision){alert('Refresh the OPD list first.');return}
+  const message=[intro,'',pending+' records pending. '+status.unfinishedCount+' with unfinished visits.',
+   status.enabled?'Unverified exports will remain pending.':'Sheets sync is disabled.',
+   'Slots will be freed. Saved history stays available, but unfinished forms will lock and unsaved entries cannot be recovered.',
+   'Check with staff before closing. Continue with manual follow-up?'].join('\n');
+  if(!confirm(message))return;
+  Object.assign(payload,{confirmation:'CLOSE OPD WITH PENDING WORK',pending,revision:status.revision});
+ }else if(!confirm(intro+' This frees their slots and preserves assessment history.'))return;
  opdClosing=true;render();
- try{const out=await api('opd/close',{expected:status.total,confirmation:'CLOSE OPD'});if(signedAccount?.id!==actor)return;await load();if(signedAccount?.id===actor){if(wards.some(w=>w.name==='OPD'))bedDirectoryWard='OPD';screen='list';render();alert(out.closed+' OPD records closed. History preserved.')}}catch(e){if(signedAccount?.id===actor){alert(e.message);try{await load()}catch{}}}finally{opdClosing=false;if(signedAccount?.id===actor&&screen==='list')render()}
+ try{
+  const out=await api('opd/close',payload);
+  if(signedAccount?.id!==actor)return;
+  try{await load()}catch{alert('OPD closed. Refresh to see the updated list.');return}
+  if(signedAccount?.id!==actor)return;
+  if(wards.some(w=>w.name==='OPD'))bedDirectoryWard='OPD';
+  screen='list';
+  alert(out.closed+' OPD records closed. Saved history preserved.'+(override?' Doctors and HODs can check Discharged → OPD follow-up.':''));
+ }catch(e){if(signedAccount?.id===actor){alert(e.message);try{await load()}catch{}}}
+ finally{opdClosing=false;if(signedAccount?.id===actor&&screen==='list')render()}
 }
 function counsellorRegisterFields(p){
  if(role!=='Counsellor'||globalThis.AASHRAY_PREVIEW)return '';
@@ -836,10 +858,25 @@ function canPurgeDischarged(p){return !!p?.dischargedAt&&signedAccount?.role==='
 function purgeButton(p){return canPurgeDischarged(p)?'<button type="button" class="archive-delete" data-id="'+esc(p.id)+'" onclick="openPurge(this.dataset.id)">Delete permanently</button>':''}
 function openPurge(id){const p=archivedPatients.find(x=>x.id===id);if(!canPurgeDischarged(p))return;const d=document.querySelector('#purge-dialog');d.querySelector('form').reset();d.querySelector('.discharge-patient').textContent=p.name+' · '+wardName(p.ward)+' · Bed '+p.bed;d.querySelector('#purge-error').textContent='';d.querySelector('button[type=submit]').disabled=false;d.dataset.admission=p.id;d.showModal()}
 async function submitPurge(e){e.preventDefault();const d=document.querySelector('#purge-dialog'),p=archivedPatients.find(x=>x.id===d.dataset.admission),btn=d.querySelector('button[type=submit]'),cancel=d.querySelector('.discharge-cancel'),err=d.querySelector('#purge-error');if(!canPurgeDischarged(p)){err.textContent='Record unavailable';return}const cr=d.querySelector('#purge-cr').value,confirmation=d.querySelector('#purge-word').value,authorized=d.querySelector('#purge-authorized').checked;if(cr!==p.crLast4||confirmation!=='DELETE'||!authorized){err.textContent='Complete all confirmations.';return}btn.disabled=true;cancel.disabled=true;try{await api('purge-discharged',{id:p.id,crLast4:cr,confirmation,authorized});archivedPatients=archivedPatients.filter(x=>x.id!==p.id);records=records.filter(x=>x.id!==p.id);pid=null;visit=null;screen='list';d.close();d.querySelector('form').reset();d.querySelector('.discharge-patient').textContent='';closeStaffProfile();hodReviewData=null;try{await load()}catch{}patientDirectoryTab='archive';render();paintReview();document.querySelector('#app').insertAdjacentHTML('afterbegin','<p class="discharge-success" role="status">Discharged record removed from the active database.</p>')}catch(ex){err.textContent=ex.message;btn.disabled=false}finally{cancel.disabled=false}}
+async function reviewClosedOpd(panel){
+ if(!panel.open||!canViewArchive())return;
+ const actor=signedAccount.id,box=panel.querySelector('div');
+ box.textContent='Checking closed records…';
+ try{
+  const {rows}=await api('opd/closed-review',{});
+  if(!panel.isConnected||signedAccount?.id!==actor||!canViewArchive())return;
+  const archive=new Map(archivedPatients.filter(p=>p.ward==='OPD').map(p=>[p.id,p]));
+  box.innerHTML=rows.length?rows.map(r=>{
+   const p=archive.get(r.id);if(!p)return '<p>Refresh to load a changed record.</p>';
+   return `<button type="button" data-id="${esc(p.id)}" onclick="history(this.dataset.id)"><strong>${esc(p.name)} · CR ${esc(p.crLast4)}</strong><small>Slot ${esc(p.bed)} · Closed ${esc(clinicalDate(p.dischargedAt))}</small><small>${esc(r.reasons.join(' · '))}</small></button>`;
+  }).join(''):'No pending OPD records.';
+ }catch(e){if(panel.isConnected)box.textContent=e.message}
+}
 function renderDischargeArchive(){
  if(!canViewArchive())return '';
  if(!archivedPatients.length)return '<p class="quiet patient-directory-empty">No discharged patients.</p>';
- return '<div class="archive-list">'+archivedPatients.map(p=>`<div class="archive-record"><button type="button" class="archive-patient" data-id="${esc(p.id)}" onclick="history(this.dataset.id)"><span><strong>${esc(p.name)}</strong><small>${esc(wardName(p.ward))} · Bed ${esc(p.bed)} · ${esc(clinicalDate(p.dischargedAt))}</small></span><span aria-hidden="true">›</span></button>${purgeButton(p)}</div>`).join('')+'</div>';
+ const followup=archivedPatients.some(p=>p.ward==='OPD')?'<details class="opd-followup" ontoggle="reviewClosedOpd(this)"><summary>OPD follow-up</summary><p>Closed records with incomplete visits, missing counselling details or pending sync. Review only.</p><div role="status"></div></details>':'';
+ return followup+'<div class="archive-list">'+archivedPatients.map(p=>`<div class="archive-record"><button type="button" class="archive-patient" data-id="${esc(p.id)}" onclick="history(this.dataset.id)"><span><strong>${esc(p.name)}</strong><small>${esc(wardName(p.ward))} · Bed ${esc(p.bed)} · ${esc(clinicalDate(p.dischargedAt))}</small></span><span aria-hidden="true">›</span></button>${purgeButton(p)}</div>`).join('')+'</div>';
 }
 function openDischarge(){
  const p=patient();if(!canDischarge(p))return;
