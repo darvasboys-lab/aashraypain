@@ -717,23 +717,31 @@ test('Option C keeps admission boundaries, IST dates, all same-day visits and mi
  assert.match(run("renderResidentHistory(el);el.innerHTML"),/admission-trend/);
 });
 
-test('Patients opens first for every role and Beds alone renders the directory and OPD controls',()=>{
+test('home shows original ward cards above Patient list, with OPD actions inside OPD only',()=>{
  const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const prefix=src.slice(0,src.indexOf("document.querySelector('#inbox-dialog').addEventListener"));
  const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
  assert.match(html,/<button id="guide-button"[^>]*onclick="openAppGuide\(\)"[^>]*>[^]*?id="guide-count"/);
  assert.ok(html.indexOf('id="guide-dialog"')<html.indexOf('id="app-update"'));
- assert.doesNotMatch(src,/\$\{renderBedMap\(\)\}\$\{renderPatientDirectory/);
  for(const user of ['Doctor','HOD','Counsellor','OT','Resident']){
-  const context={location:{pathname:'/'},localStorage:{getItem:()=>null},document:{querySelector:()=>null},user};
-  const list=runInNewContext(prefix+`;role=user;signedAccount={role:user};opdClosure={enabled:true,total:1,ready:0,namesSynced:0};
-    renderPatientDirectory([], 'TEST LIST')`,context);
-  assert.match(list,/TEST LIST/);assert.match(list,/id="patient-tab-beds"/);
-  assert.doesNotMatch(list,/bed-directory|opd-sync-actions/);
-  assert.equal(list.includes('patient-tab-archive'),['Doctor','HOD'].includes(user));
-  const beds=runInNewContext("patientDirectoryTab='beds';renderPatientDirectory([], 'TEST LIST')",context);
-  assert.match(beds,/id="bed-directory"/);assert.doesNotMatch(beds,/TEST LIST/);
-  assert.equal(beds.includes('opd-sync-actions'),user!=='Resident');
+  const app={};
+  const context={location:{pathname:'/'},localStorage:{getItem:()=>null},document:{querySelector:q=>q==='#app'?app:null},user};
+  runInNewContext(prefix+`;nav=()=>{};role=user;signedAccount={role:user};demoDay='2026-12-22';
+   wards=['OPD','PHO Ward','BMT Ward','Day Care Ward','Fourth Floor','Private 1','Private 2'].map(name=>({name,display_name:name,bed_count:1}));
+   beds=wards.map(w=>({ward:w.name,bed:'1'}));
+   opdClosure={enabled:true,total:1,ready:0,namesSynced:0};render()`,context);
+  const home=app.innerHTML;
+  assert.match(home,/id="bed-directory"[\s\S]*ward-picker[\s\S]*Patient list/);
+  assert.equal((home.match(/class="ward-tile"/g)||[]).length,7);
+  assert.doesNotMatch(home,/patient-tab-beds|opd-sync-actions/);
+  assert.equal(home.includes('patient-tab-archive'),['Doctor','HOD'].includes(user));
+  if(user!=='Resident')assert.match(home,/patient-search-trigger[\s\S]*id="bed-directory"/);
+  runInNewContext("bedDirectoryWard='OPD';render()",context);
+  assert.equal(app.innerHTML.includes('opd-sync-actions'),user!=='Resident');
+  if(user==='Counsellor'){
+   runInNewContext("wards.shift();beds.shift();bedDirectoryWard=null;opdClosure.summaryOnly=true;render()",context);
+   assert.match(app.innerHTML,/<details class="ward-opd-summary" ontoggle="[^"]*"><summary>OPD sync &amp; closure/);
+  }
  }
 });
 
