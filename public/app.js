@@ -56,7 +56,7 @@ function renderProgress(ps){if(role==='HOD')return '<div class="daily-progress">
 async function api(path,body){if(globalThis.AASHRAY_PREVIEW)return globalThis.AASHRAY_PREVIEW.api(path,body,role);let r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});let x=await r.json();if(!r.ok){if(r.status===401&&authReady&&signedAccount&&path!=='auth/login'){signedAccount=null;clearSessionView();showLogin('Session expired. Sign in again.')}throw Object.assign(Error(x.error||'Request failed'),{conflict:path==='register'&&r.status===409&&Array.isArray(x.matches)?x:null})}return x}
 function applyData(d){opdClosure=d.opdClosure||null;patients=d.patients;archivedPatients=d.archivedPatients||[];records=d.records;wards=d.wards;beds=d.beds;demoDay=d.day;lastSnapshot=JSON.stringify(d);if(signedAccount?.role==='Counsellor'&&signedAccount.counsellorScope==='OPD'){ward='OPD';bedDirectoryWard='OPD'}else if(ward!=='All wards'&&!wards.some(w=>w.name===ward)){ward='All wards';bedDirectoryWard=null}}
 async function load(){applyData(await api('data'))}
-function canRefresh(){return !!signedAccount&&(screen==='list'||screen==='analysis')&&!document.hidden&&!document.querySelector('#patient-search[open],#patient-edit-dialog[open]')&&!document.querySelector('#settings-dialog').open&&document.activeElement?.tagName!=='SELECT'&&document.activeElement?.id!=='review-pass'&&!hodReviewBusy}
+function canRefresh(){return !!signedAccount&&(screen==='list'||screen==='analysis')&&!document.hidden&&!document.querySelector('#patient-search[open],#patient-edit-dialog[open],.opd-blockers[open]')&&!document.querySelector('#settings-dialog').open&&document.activeElement?.tagName!=='SELECT'&&document.activeElement?.id!=='review-pass'&&!hodReviewBusy}
 async function refreshShared(){if(refreshing||!canRefresh())return;refreshing=true;const accountId=signedAccount?.id;try{const d=await api('data');if(signedAccount?.id===accountId&&canRefresh()&&JSON.stringify(d)!==lastSnapshot){applyData(d);render()}}catch{}finally{refreshing=false}}
 const daily=(id,r)=>records.filter(x=>x.id===id&&x.day===demoDay&&x.role===r).at(-1);
 const complete=(id,r)=>daily(id,r)?.state==='Completed';const patient=()=>patients.find(p=>p.id===pid)||archivedPatients.find(p=>p.id===pid);
@@ -182,8 +182,21 @@ function selectBedWard(index){
 }
 function wardOccupancyPercent(n,total){return Number.isFinite(n)&&Number.isFinite(total)&&total>0?Math.min(100,Math.max(0,Math.round(n/total*10000)/100)):0}
 let opdAdding=false;
+function canManageOpd(){
+ const a=signedAccount;
+ return ['Doctor','HOD'].includes(a?.role)||(a?.role==='Counsellor'&&a.counsellorScope==='OPD');
+}
+function opdBlockers(status){
+ if(!status.blockers?.length)return '';
+ const active=new Map(patients.filter(p=>p.ward==='OPD').map(p=>[p.id,p]));
+ const rows=status.blockers.map(({id,reason})=>{
+  const p=active.get(id);
+  return p?`<li><b>Slot ${esc(p.bed)} · ${esc(p.name)}</b><br>${esc(reason)}</li>`:'';
+ }).join('');
+ return rows?`<details class="opd-blockers"><summary>Review pending records (${status.blockers.length})</summary><ul>${rows}</ul></details>`:'';
+}
 function opdClosePanel(){
- if(!['Doctor','HOD'].includes(signedAccount?.role)||!opdClosure)return '';
+ if(!canManageOpd()||!opdClosure)return '';
  const {total,ready,enabled,manualSync,namesSynced=0}=opdClosure;
  const queued=manualSync?.state==='pending',busy=opdSyncing||opdClosing||queued;
  const namesVerified=enabled&&total>0&&namesSynced===total;
@@ -192,11 +205,11 @@ function opdClosePanel(){
  const syncLabel=opdSyncing?'Requesting…':queued?'Sync queued…':verified?(fullyReady?'✓ Synced':'✓ Names synced'):'Sync now';
  const syncStatus=queued?'Manual sync queued. Waiting for Sheets verification.':manualSync?.state==='expired'&&!fullyReady?'Manual sync not verified. Retry or check Apps Script executions.':manualSync?.state==='completed'?'Last manual sync verified · '+summaryDay(manualSync.completedAt)+' '+datefmt(manualSync.completedAt):'';
  const closeNote=can?'All OPD records verified. Ready to close.':verified&&!fullyReady?'Names saved. Closure still requires verified counselling details and no unfinished visits.':'';
- return '<div class="formrow opd-close-panel"><small>'+(!enabled?'OPD register sync not enabled':namesSynced+'/'+total+' patient names synced · '+ready+'/'+total+' ready to close')+'</small><div class="opd-sync-actions"><button type="button"'+(verified?' class="opd-sync-verified" title="Names verified in Google Sheets. Tap to check again."':'')+' onclick="requestManualOpdSync()"'+(enabled&&!busy?'':' disabled')+'>'+syncLabel+'</button><button type="button" class="primary" onclick="closeOpdToday()"'+(can?'':' disabled')+'>Close OPD for Today</button></div>'+(closeNote?'<small class="opd-close-note'+(can?' opd-close-ready':'')+'" role="status">'+esc(closeNote)+'</small>':'')+(syncStatus?'<small role="status">'+esc(syncStatus)+'</small>':'')+'</div>';
+ return '<div class="formrow opd-close-panel"><small>'+(!enabled?'OPD register sync not enabled':namesSynced+'/'+total+' patient names synced · '+ready+'/'+total+' ready to close')+'</small><div class="opd-sync-actions"><button type="button"'+(verified?' class="opd-sync-verified" title="Names verified in Google Sheets. Tap to check again."':'')+' onclick="requestManualOpdSync()"'+(enabled&&!busy?'':' disabled')+'>'+syncLabel+'</button><button type="button" class="primary" onclick="closeOpdToday()"'+(can?'':' disabled')+'>Close OPD for Today</button></div>'+(closeNote?'<small class="opd-close-note'+(can?' opd-close-ready':'')+'" role="status">'+esc(closeNote)+'</small>':'')+(syncStatus?'<small role="status">'+esc(syncStatus)+'</small>':'')+opdBlockers(opdClosure)+'</div>';
 }
 async function requestManualOpdSync(){
  const actor=signedAccount?.id;
- if(opdSyncing||opdClosing||!opdClosure?.enabled||opdClosure.manualSync?.state==='pending'||!['Doctor','HOD'].includes(signedAccount?.role))return;
+ if(opdSyncing||opdClosing||!opdClosure?.enabled||opdClosure.manualSync?.state==='pending'||!canManageOpd())return;
  opdSyncing=true;render();
  try{
   const out=await api('opd/request-sync',{});
@@ -208,8 +221,8 @@ async function requestManualOpdSync(){
 }
 async function closeOpdToday(){
  const status=opdClosure,actor=signedAccount?.id;
- if(opdClosing||opdSyncing||!status?.enabled||status.manualSync?.state==='pending'||!status.total||status.total!==status.ready||status.namesSynced!==status.total||!['Doctor','HOD'].includes(signedAccount?.role))return;
- if(!confirm('Close '+status.total+' synced OPD records and free their slots? Patient assessments will remain in history.'))return;
+ if(opdClosing||opdSyncing||!status?.enabled||status.manualSync?.state==='pending'||!status.total||status.total!==status.ready||status.namesSynced!==status.total||!canManageOpd())return;
+ if(!confirm('Close all '+status.total+' active OPD records, including '+(status.earlier??0)+' from earlier days? This frees their slots and preserves assessment history.'))return;
  opdClosing=true;render();
  try{const out=await api('opd/close',{expected:status.total,confirmation:'CLOSE OPD'});if(signedAccount?.id!==actor)return;await load();if(signedAccount?.id===actor){bedDirectoryWard='OPD';screen='list';render();alert(out.closed+' OPD records closed. History preserved.')}}catch(e){if(signedAccount?.id===actor){alert(e.message);try{await load()}catch{}}}finally{opdClosing=false;if(signedAccount?.id===actor&&screen==='list')render()}
 }
@@ -239,6 +252,7 @@ async function addOpdSlot(){
 }
 function renderBedMap(){
  const opdOnly=wards.length===1&&wards[0].name==='OPD';
+ const showOpdTools=opdOnly||(signedAccount?.role==='Counsellor'&&signedAccount.counsellorScope==='OPD');
  const inpatientBeds=opdOnly?beds:beds.filter(b=>b.ward!=='OPD');
  const total=inpatientBeds.length;
  const occupied=inpatientBeds.filter(b=>patients.some(p=>p.ward===b.ward&&p.bed===b.bed)).length;
@@ -257,9 +271,9 @@ function renderBedMap(){
   const wb=beds.filter(b=>b.ward===selected.name);
   const groups=[...new Set(wb.map(b=>b.cubicle||''))];
   panel=`<div class="bed-ward"><div class="row space"><strong>${esc(selected.display_name)}</strong><small>${wb.filter(b=>patients.some(p=>p.ward===b.ward&&p.bed===b.bed)).length}/${selected.bed_count} occupied</small></div>${bedPainLegend()}<p class="quiet bed-pain-note">${role==='Resident'?'Tap an occupied bed to view recorded pain status.':selected.name==='OPD'?'Tap a free OPD slot to register an outpatient.':'Tap a vacant bed to register a patient, or an occupied bed to open their record.'}</p>${groups.map(g=>`<div class="bed-group">${g?`<small>Cubicle ${esc(g)}</small>`:''}<div class="bed-grid">${wb.filter(b=>(b.cubicle||'')===g).map(b=>{const p=patients.find(p=>p.ward===b.ward&&p.bed===b.bed);return p?occupiedBedTile(p,b):role==='Resident'?`<div class="bed-tile empty resident-vacant" aria-label="${esc('Vacant bed '+b.bed)}"><strong>${esc(b.bed)}</strong></div>`:`<button type="button" class="bed-tile empty" aria-label="${esc('Vacant bed '+b.bed+' · '+selected.display_name+' · Register patient')}" onclick="openRegistration(${beds.indexOf(b)})"><strong>${esc(b.bed)}</strong></button>`}).join('')}</div></div>`).join('')}</div>`;
-  if(selected.name==='OPD'&&role!=='Resident')panel+='<button type="button" id="opd-add-slot" class="opd-add-slot" onclick="addOpdSlot()"'+(opdAdding?' disabled':'')+'>＋ Add more</button>'+opdClosePanel();
+  if(selected.name==='OPD'&&role!=='Resident')panel+='<button type="button" id="opd-add-slot" class="opd-add-slot" onclick="addOpdSlot()"'+(opdAdding?' disabled':'')+'>＋ Add more</button>'+(showOpdTools?'':opdClosePanel());
  }
- return `<section id="bed-directory" class="card bed-master" aria-labelledby="bed-directory-title"><div class="row space"><h3 id="bed-directory-title">Bed directory</h3><small>${occupied}/${total} ${opdOnly?'OPD ':wards.some(w=>w.name==='OPD')?'inpatient ':''}occupied</small></div><div class="ward-picker" aria-label="Select ward">${options}</div><div id="bed-ward-panel"${selected?'':' hidden'}>${panel}</div>${selected?'':'<p class="quiet ward-picker-hint">Select a ward to view its beds.</p>'}</section>`;
+ return `<section id="bed-directory" class="card bed-master" aria-labelledby="bed-directory-title"><div class="row space"><h3 id="bed-directory-title">Bed directory</h3><small>${occupied}/${total} ${opdOnly?'OPD ':wards.some(w=>w.name==='OPD')?'inpatient ':''}occupied</small></div>${showOpdTools?opdClosePanel():''}<div class="ward-picker" aria-label="Select ward">${options}</div><div id="bed-ward-panel"${selected?'':' hidden'}>${panel}</div>${selected?'':'<p class="quiet ward-picker-hint">Select a ward to view its beds.</p>'}</section>`;
 }
 const patientSortModes=[
  {id:'all',label:'All',hint:'Original patient list order'},

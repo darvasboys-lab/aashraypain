@@ -61,16 +61,24 @@ export async function requestOpdSync(env,actor,now=Date.now()){
  return reply({ok:true,manualSync:publicManual(row,now)},202);
 }
 export async function opdStatus(env,now=Date.now()){
- const row=await env.DB.prepare(`SELECT COUNT(*) AS total,COALESCE(SUM(CASE WHEN ${readyClause} THEN 1 ELSE 0 END),0) AS ready,COALESCE(SUM(CASE WHEN ${rosterVerified} THEN 1 ELSE 0 END),0) AS names_synced,COALESCE(SUM(CASE WHEN ${latestRegisterId} IS NOT NULL THEN 1 ELSE 0 END),0) AS register_available FROM admissions a WHERE a.ward='OPD' AND a.discharged_at IS NULL`).first();
+ const {results}=await env.DB.prepare(`SELECT a.id,a.admitted_at,
+  (${readyClause}) AS ready,(${rosterVerified}) AS synced,${latestRegisterId} IS NOT NULL AS registered,
+  EXISTS(SELECT 1 FROM visits v WHERE v.admission_id=a.id AND v.ended_at IS NULL) AS unfinished
+  FROM admissions a WHERE a.ward='OPD' AND a.discharged_at IS NULL ORDER BY a.admitted_at,a.id`).all();
  const latest=await env.DB.prepare(latestManual).first();
- return {enabled:validSecret(env),total:Number(row.total),ready:Number(row.ready),namesSynced:Number(row.names_synced),registerAvailable:Number(row.register_available),manualSync:publicManual(latest,now)};
+ const blockers=results.filter(r=>!r.ready).map(r=>({id:r.id,reason:r.unfinished?'Unfinished visit':
+  !r.registered?'Counselling register incomplete':!r.synced?'Patient list sync pending':'Assessment sync pending'}));
+ const today=istDay(now);
+ return {enabled:validSecret(env),total:results.length,ready:results.length-blockers.length,
+  namesSynced:results.filter(r=>r.synced).length,registerAvailable:results.filter(r=>r.registered).length,
+  earlier:results.filter(r=>istDay(r.admitted_at)<today).length,blockers,manualSync:publicManual(latest,now)};
 }
 export async function closeOpd(env,actor,expected,now=Date.now()){
  if(!validSecret(env))return reply({error:'OPD register sync is not enabled'},409);
  if(!Number.isInteger(expected)||expected<=0)return reply({error:'Refresh the OPD list and confirm again'},409);
  // One statement guards the entire active OPD cohort, including concurrent registration and open visits.
  const result=await env.DB.prepare(`WITH cohort AS MATERIALIZED (SELECT a.id,CASE WHEN ${readyClause} THEN 1 ELSE 0 END AS ready FROM admissions a WHERE a.ward='OPD' AND a.discharged_at IS NULL)
- UPDATE admissions SET discharged_at=?,discharged_by=? WHERE id IN (SELECT id FROM cohort) AND (SELECT COUNT(*) FROM cohort)=? AND NOT EXISTS(SELECT 1 FROM cohort WHERE ready=0)`).bind(new Date(now).toISOString(),actor,expected).run();
+ UPDATE admissions SET discharged_at=?,discharged_by=? WHERE id IN (SELECT id FROM cohort) AND (SELECT COUNT(*) FROM cohort)=? AND NOT EXISTS(SELECT 1 FROM cohort WHERE ready=0) AND NOT EXISTS(${activeManual})`).bind(new Date(now).toISOString(),actor,expected,now).run();
  if(result.meta.changes!==expected)return reply({error:'OPD has unsynced or unfinished assessments, or the list changed. Refresh and try again.'},409);
  return reply({ok:true,closed:expected});
 }

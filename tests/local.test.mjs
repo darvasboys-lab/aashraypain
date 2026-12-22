@@ -182,13 +182,32 @@ test('assigned counsellors have separate authenticated data and write access; HO
  assert.ok(hodData.records.some(r=>r.counsellorDetails?.score===0));
  assert.ok(hodData.records.some(r=>r.opdRegister?.score===4));
 
- assert.equal((await call('opd/close',{expected:1,confirmation:'CLOSE OPD'},cookies.scopeopd)).status,403);
+ assert.equal((await call('opd/close',{expected:1,confirmation:'CLOSE OPD'},cookies.scopeopd)).status,409);
+ assert.equal(wardData.opdClosure,null);assert.ok(opdData.opdClosure.total>0);
+ assert.equal((await call('opd/close',{expected:1,confirmation:'CLOSE OPD',role:'Doctor'},cookies.scopeward)).status,403);
+ assert.ok(opdData.opdClosure.blockers.some(x=>x.id===opd.id&&x.reason==='Patient list sync pending'));
  assert.equal((await call('opd/close',{expected:1,confirmation:'CLOSE OPD'},cookies.scopehod)).status,409);
- assert.equal((await call('opd/request-sync',{},cookies.scopeopd)).status,403);
+ assert.equal((await call('opd/request-sync',{},cookies.scopeopd)).status,409);
  assert.equal((await call('opd/request-sync',{},cookies.scopehod)).status,409);
  henv.AASHRAY_OPD_EXPORT_TOKEN='d'.repeat(64);
+ assert.equal((await call('opd/request-sync',{},cookies.scopeopd)).status,202);
  assert.equal((await call('opd/request-sync',{},cookies.scopehod)).status,202);
- assert.equal(db.prepare('SELECT COUNT(*) n FROM opd_manual_sync_requests WHERE requested_by=?').get(ids.scopehod).n,1);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM opd_manual_sync_requests WHERE requested_by=?').get(ids.scopeopd).n,1);
+ const confirm={expected:opdData.opdClosure.total,confirmation:'CLOSE OPD'};
+ assert.equal((await call('opd/close',confirm,cookies.scopeopd)).status,409);
+ db.exec('SAVEPOINT verified_opd');
+ try{
+  db.prepare('UPDATE opd_manual_sync_requests SET completed_at=requested_at+1 WHERE completed_at IS NULL').run();
+  db.prepare("UPDATE admissions SET discharged_at=? WHERE ward='OPD' AND id<>? AND discharged_at IS NULL").run(new Date().toISOString(),opd.id);
+  db.prepare('UPDATE opd_register SET exported_at=? WHERE visit_id=?').run(new Date().toISOString(),v.id);
+  db.prepare('INSERT INTO opd_patient_list_receipts SELECT id,json_array(admitted_at,discharged_at,?,?),?,? FROM admissions WHERE id=?').run(v.id,v.id,'0'.repeat(64),new Date().toISOString(),opd.id);
+  const verified=(await (await call('data',null,cookies.scopeopd)).json()).opdClosure;
+  assert.equal(verified.ready,1);
+  assert.equal((await call('opd/close',{...confirm,expected:2},cookies.scopeopd)).status,409);
+  assert.equal((await call('opd/close',{...confirm,expected:1},cookies.scopeopd)).status,200);
+  assert.equal(db.prepare('SELECT discharged_by FROM admissions WHERE id=?').get(opd.id).discharged_by,ids.scopeopd);
+  assert.ok(db.prepare('SELECT 1 FROM visits WHERE id=?').get(v.id));
+ }finally{db.exec('ROLLBACK TO verified_opd; RELEASE verified_opd')}
  assert.equal((await call('opd/request-sync',{},cookies.scopeward)).status,403);
  delete henv.AASHRAY_OPD_EXPORT_TOKEN;
 
@@ -338,6 +357,9 @@ test('manual sync button is alongside verified close action with pending state a
  const empty=check({role:'HOD'},{...status,total:0,namesSynced:0,ready:0});assert.doesNotMatch(empty,/opd-sync-verified/);
  const queuedReady=check({role:'HOD'},{...status,namesSynced:3,ready:3,manualSync:{state:'pending'}});assert.doesNotMatch(queuedReady,/opd-sync-verified/);assert.match(queuedReady,/closeOpdToday\(\)" disabled>Close OPD for Today/);
  assert.equal(check({role:'Counsellor'},status),'');
+ assert.equal(check({role:'Counsellor',counsellorScope:'Ward'},status),'');
+ assert.match(check({role:'Counsellor',counsellorScope:'OPD'},status),/Sync now/);
+ assert.match(check({role:'Counsellor',counsellorScope:'OPD'},{...status,namesSynced:3,ready:3}),/closeOpdToday\(\)">Close OPD for Today/);
 });
 
 test('every counsellor sees the same structured fields; ward scores are optional and OPD requirements remain',()=>{
@@ -616,4 +638,27 @@ test('staff page and update endpoint advertise the same build on every role page
    assert.equal(page.headers.get('etag'),null);
   }
  }finally{if(previous===undefined)delete globalThis.HTMLRewriter;else globalThis.HTMLRewriter=previous}
+});
+
+test('OPD counsellor sees one sync panel above slots and a specific pending record',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const ui=src.slice(0,src.indexOf("document.querySelector('#inbox-dialog').addEventListener"));
+ for(const selected of [null,'OPD']){
+  const html=runInNewContext(ui+`;signedAccount={role:'Counsellor',counsellorScope:'OPD'};role='Counsellor';
+   wards=[{name:'OPD',display_name:'OPD',bed_count:1}];bedDirectoryWard=selected;
+   patients=[{id:'p',name:'SAMPLE <PATIENT>',ward:'OPD',bed:'5'}];
+   opdClosure={enabled:true,total:1,ready:0,namesSynced:0,blockers:[{id:'p',reason:'Unfinished visit'}]};
+   renderBedMap()`,{location:{pathname:'/'},localStorage:{getItem:()=>null},document:{querySelector:()=>null},selected});
+  assert.equal((html.match(/opd-sync-actions/g)||[]).length,1);
+  assert.ok(html.indexOf('opd-sync-actions')<html.indexOf('ward-picker'));
+  assert.match(html,/Slot 5 · SAMPLE &lt;PATIENT&gt;/);assert.match(html,/Unfinished visit/);
+  assert.match(html,/closeOpdToday\(\)" disabled/);
+ }
+});
+test('deployment verification rejects a stale patient-search script or stylesheet',async()=>{
+ const {matchingAssets}=await import('../deploy-staff.mjs');
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const get=async url=>new Response(readFileSync(new URL('../public'+new URL(url).pathname,import.meta.url),'utf8'));
+ assert.equal(await matchingAssets(html,get),true);
+ for(const stale of ['/app.js','/aashray.css'])assert.equal(await matchingAssets(html,url=>url.includes(stale)?new Response('previous version'):get(url)),false);
 });

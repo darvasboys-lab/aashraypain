@@ -610,3 +610,19 @@ button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 #app-update small{display:block;margin-top:3px;font-size:12px;line-height:1.35;color:#435f7b}
 #app-update button{font-size:13px;min-height:44px;padding:7px 12px}
 html:has(#app-update:not([hidden])){overscroll-behavior-y:contain}
+
+.opd-blockers{margin-top:10px;font-size:14px;color:var(--ink)}
+.opd-blockers summary{cursor:pointer;font-weight:650;padding:10px 0}
+.opd-blockers ul{max-height:36vh;overflow:auto;padding:0;margin:0;list-style:none}
+.opd-blockers li{padding:9px 0;border-top:1px solid var(--line);line-height:1.45;overflow-wrap:anywhere}
+/* Keep the magnifier when an older tab supplies the original text button. */
+.patient-tools > .add-patient + button{
+ position:relative;width:46px;height:46px;min-height:46px;overflow:hidden;white-space:nowrap;
+ padding:0;font-size:0;line-height:0;border-radius:50%;color:#394c63;border:1px solid #cdd8e4;
+ background:linear-gradient(160deg,#fff,#edf3fa);box-shadow:inset 0 1px 1px white,0 4px 0 #bcc9d8,0 7px 12px #34435718;
+}
+.patient-tools > .add-patient + button:active{transform:translateY(2px);box-shadow:0 2px 0 #bcc9d8}
+.patient-tools > .add-patient + button:not(.patient-search-trigger)::before,
+.patient-tools > .add-patient + button:not(.patient-search-trigger)::after{content:"";position:absolute}
+.patient-tools > .add-patient + button:not(.patient-search-trigger)::before{left:13px;top:13px;width:11px;height:11px;border:2px solid currentColor;border-radius:50%}
+.patient-tools > .add-patient + button:not(.patient-search-trigger)::after{left:25px;top:27px;width:7px;height:2px;background:currentColor;transform:rotate(45deg);border-radius:1px}
