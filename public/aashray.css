@@ -601,3 +601,10 @@ button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 .lookup-record small{color:#4c6078;font-weight:500}
 .lookup-results .edit-identity{margin:6px 0;width:100%}
 .patient-actions .edit-identity{white-space:normal;font-size:13px}
+
+#app-update:not([hidden]){display:flex;align-items:center;gap:10px;background:#eef5ff;border:1px solid #c4d8ee;border-radius:18px;margin:10px 0;padding:10px 12px;color:#234566}
+#app-update .release-count{display:grid;place-items:center;min-width:26px;min-height:26px;padding:0 5px;border-radius:20px;background:#be3549;color:white;font-size:14px;font-weight:750}
+#app-update div{flex:1;min-width:0;font-size:14px}
+#app-update small{display:block;margin-top:3px;font-size:12px;line-height:1.35;color:#435f7b}
+#app-update button{font-size:13px;min-height:44px;padding:7px 12px}
+html:has(#app-update:not([hidden])){overscroll-behavior-y:contain}

@@ -7,6 +7,8 @@ import {specialist} from '../public/specialist.mjs';
 import {painScore,roles,states,istDay,allowedScales} from './scoring.mjs';
 import {identifyReviewPatterns,REVIEW_SECONDS,REVIEW_COUNT} from './review.mjs';
 import {getAccount,authRoute,wardAllowed} from './auth.mjs';
+// Set at build time by deploy-staff.mjs. No staff or patient data in this endpoint.
+const release=typeof AASHRAY_RELEASE==='number'?AASHRAY_RELEASE:1;
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const json=(obj,status=200)=>Response.json(obj,{status,headers});
 const clean=(v,n)=>{if(typeof v!=='string'||v.length>n)throw Error('Invalid text');return v.trim()};
@@ -19,6 +21,7 @@ export default {async scheduled(event,env){
  if(hosted){if(url.protocol!=='https:'||!/^pgich-aashray-(?:demo|staff)\.[a-z0-9-]+\.workers\.dev$/.test(url.hostname))return json({error:'Invalid demo host'},403)}
  else if(!['localhost','127.0.0.1','[::1]'].includes(url.hostname))return json({error:'Local fictional prototype only'},403);
  const legacy=!hosted&&env.TEST_LEGACY_API==='1';
+ if(url.pathname==='/aashray-release.json'&&req.method==='GET')return json({release});
  if(!url.pathname.startsWith('/api/')){
   const rolePages=['/doctor','/counsellor','/opd-counsellor','/ward-counsellor','/ot','/hod','/resident'];
   const path=url.pathname.replace(/\/$/,'');
@@ -29,7 +32,12 @@ export default {async scheduled(event,env){
   for(const [k,v] of Object.entries(headers))protectedHeaders.set(k,v);
   protectedHeaders.set('X-Frame-Options','DENY');
   protectedHeaders.set('X-Robots-Tag','noindex, nofollow');
-  return new Response(response.body,{status:response.status,statusText:response.statusText,headers:protectedHeaders});
+  const asset=new Response(response.body,{status:response.status,statusText:response.statusText,headers:protectedHeaders});
+  if(response.ok&&req.method==='GET'&&protectedHeaders.get('Content-Type')?.includes('text/html')&&typeof HTMLRewriter!=='undefined'){
+   asset.headers.delete('ETag');
+   return new HTMLRewriter().on('html',{element(el){el.setAttribute('data-release',String(release))}}).transform(asset);
+  }
+  return asset;
  }
  if(url.pathname==='/api/reporting/opd')return opdExportRoute(req,env);
  if(url.pathname==='/api/reporting/daily')return reportingRoute(req,env);
