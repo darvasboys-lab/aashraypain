@@ -662,3 +662,16 @@ test('deployment verification rejects a stale patient-search script or styleshee
  assert.equal(await matchingAssets(html,get),true);
  for(const stale of ['/app.js','/aashray.css'])assert.equal(await matchingAssets(html,url=>url.includes(stale)?new Response('previous version'):get(url)),false);
 });
+
+test('compact registration review separates OPD and bed matches and never invents hidden identities',()=>{
+ const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const render=runInNewContext(source.slice(source.indexOf('function registrationMatchHtml'),source.indexOf('async function registerPatient'))+';registrationMatchHtml',{esc:x=>String(x).replaceAll('<','&lt;')});
+ const p={name:'TEST CHILD',cr:'0034',ward:'OPD',bed:'8',months:0,sex:'F',admittedAt:'2026-12-21T12:00:00Z'};
+ const view=render({matches:[p,{...p,ward:'Fourth Floor',bed:'2'}],reviewToken:'test'},false);
+ assert.equal((view.match(/class="match-patient"/g)||[]).length,2);
+ assert.match(view,/OPD · Slot 8/);assert.match(view,/Fourth Floor · Bed 2/);
+ assert.match(view,/CR · 0034/);assert.match(view,/Female · 0 mo/);
+ assert.match(view,/id="match-edit"/);assert.match(view,/id="confirm-separate"/);assert.doesNotMatch(view,/start assessment/);
+ const hidden=render({matches:[],restricted:true},false);
+ assert.match(hidden,/outside your assigned area/);assert.doesNotMatch(hidden,/match-patient|confirm-separate|TEST CHILD/);
+});

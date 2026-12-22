@@ -626,3 +626,30 @@ html:has(#app-update:not([hidden])){overscroll-behavior-y:contain}
 .patient-tools > .add-patient + button:not(.patient-search-trigger)::after{content:"";position:absolute}
 .patient-tools > .add-patient + button:not(.patient-search-trigger)::before{left:13px;top:13px;width:11px;height:11px;border:2px solid currentColor;border-radius:50%}
 .patient-tools > .add-patient + button:not(.patient-search-trigger)::after{left:25px;top:27px;width:7px;height:2px;background:currentColor;transform:rotate(45deg);border-radius:1px}
+
+/* Duplicate review sits inside the registration card. Ordinary errors stay red. */
+#reg-error{scroll-margin-top:12px}
+#reg-error:has(.match-review) + .registration-actions{display:none}
+.match-review{
+ margin:14px 0 4px;padding:14px;border:1px solid #e5d4af;border-radius:18px;
+ background:linear-gradient(160deg,#fff8e9,#fffcf6 72%);color:#28384b;
+ font-size:14px;font-weight:400;line-height:1.45;text-align:left;overflow-wrap:anywhere
+}
+.match-review .match-heading{display:flex;align-items:center;gap:7px;color:#80500d}
+.match-heading svg{flex:none}
+.match-heading strong{font-size:16px;line-height:1.2;letter-spacing:-.25px}
+.match-review #match-edit{
+ margin:-6px -5px -6px auto;min-height:44px;width:auto;padding:6px;flex:none;
+ font-size:13px;color:#365677;text-decoration:underline;text-underline-offset:3px;
+ background:transparent;border:none;box-shadow:none
+}
+.match-review p{margin:5px 0 0;font:inherit;color:#485565}
+.match-review ul{list-style:none;display:grid;gap:8px;margin:12px 0;padding:0}
+.match-patient{min-width:0;background:#fff;border:1px solid #e3e7eb;border-radius:13px;padding:12px}
+.match-identity{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px 8px}
+.match-identity strong{font-size:16px;line-height:1.3}
+.match-identity span{font-size:12px;font-weight:700;letter-spacing:.3px;font-variant-numeric:tabular-nums;color:#354c68;background:#edf2f8;padding:4px 8px;border-radius:8px;white-space:nowrap}
+.match-meta{font-size:13px;color:#536276;margin-top:3px}
+.match-place{margin-top:9px;border-top:1px solid #e8edf1;padding-top:9px;font-weight:650;color:#30465f}
+.match-review #confirm-separate{margin:13px 0 5px;width:100%;min-height:46px;white-space:normal;font-size:14px;line-height:1.35;padding:11px}
+@media(max-width:380px){.match-review{padding:10px}.match-heading strong{font-size:14px}.match-review .match-heading{gap:5px}.match-patient{padding:10px}}

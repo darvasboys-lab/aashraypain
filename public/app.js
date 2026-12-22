@@ -565,14 +565,30 @@ function cancelRegistration(){registrationBed=null;screen='list';render();refres
 function registrationMatchHtml(data,start){
  const cards=data.matches.map(m=>{
   const date=new Date(m.admittedAt);
-  const when=Number.isFinite(date.getTime())?date.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})+' IST':'Date unavailable';
+  const when=m.admittedAt&&Number.isFinite(date.getTime())?date.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})+' IST':'Date unavailable';
   const age=Number.isInteger(m.months)?(m.months%12===0&&m.months>0?m.months/12+' yr':m.months+' mo'):'';
-  return `<div class="card"><strong>${esc(m.name)} · CR ending ${esc(m.cr)}</strong><br>${esc(m.sex||'')} · ${age}<br><b>${esc(m.ward)} · ${m.ward==='OPD'?'Slot':'Bed'} ${esc(String(m.bed))}</b><br>Admitted ${esc(when)}</div>`;
+  const details=[m.sex==='M'?'Male':m.sex==='F'?'Female':'',age].filter(Boolean).join(' · ');
+  return `<li class="match-patient">
+    <div class="match-identity"><strong>${esc(m.name)}</strong><span>CR · ${esc(m.cr)}</span></div>
+    ${details?'<div class="match-meta">'+esc(details)+'</div>':''}
+    <div class="match-place">${esc(m.ward)} · ${m.ward==='OPD'?'Slot':'Bed'} ${esc(String(m.bed))}</div>
+    <div class="match-meta">Admitted ${esc(when)}</div>
+   </li>`;
  }).join('');
- return '<strong>Possible duplicate</strong><p>Active records with the same name and last four CR digits</p>'+cards+
-  (data.restricted?'<p>A match is outside your assigned area.</p>':'')+
-  '<p>If this is the same patient, use the existing record.</p>'+
-  (data.reviewToken?'<p>Check the full CR number against the hospital record before adding a different patient.</p><button type="button" class="primary" id="confirm-separate">Reviewed — add another patient'+(start?' &amp; start assessment':'')+'</button>':'<p>Ask a doctor to review and register a different patient from their own account.</p>');
+ return `<section class="match-review" aria-labelledby="match-heading">
+  <div class="match-heading">
+   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><path d="M12 7.5v5.7m0 3.1v.2"/></svg>
+   <strong id="match-heading">Possible duplicate</strong>
+   <button type="button" id="match-edit">Edit entry</button>
+  </div>
+  <p>The name and last 4 CR digits match ${data.matches.length>1?'these active records':'an active record'}.</p>
+  ${cards?'<ul>'+cards+'</ul>':''}
+  ${data.restricted?'<p>A match is outside your assigned area.</p>':''}
+  <p>Same patient? Use the existing record.</p>
+  ${data.reviewToken?`<p>For a different patient, verify the full CR number first.</p>
+    <button type="button" class="primary" id="confirm-separate">Reviewed — add another patient${start?' &amp; start assessment':''}</button>`:
+    '<p>For a different patient, ask a doctor to review and register them.</p>'}
+ </section>`;
 }
 async function registerPatient(e){
  e.preventDefault();const err=document.querySelector('#reg-error'),profile=getProfile(),form=document.querySelector('#registration-form');
@@ -601,7 +617,12 @@ async function registerPatient(e){
    try{form.requestSubmit(e.submitter||undefined)}finally{delete form.reviewToken}
   };
   form.oninput=()=>{err.textContent='';form.oninput=null};
-  err.scrollIntoView({block:'nearest'});
+  err.querySelector('#match-edit').onclick=()=>{
+   err.textContent='';form.oninput=null;
+   const field=form.querySelector('#reg-name');
+   field.focus();field.scrollIntoView({block:'center'});
+  };
+  err.scrollIntoView({block:err.offsetHeight>window.innerHeight*0.7?'start':'nearest'});
   return;
  }
  if(signedAccount?.id!==actor||role!==registeredRole||screen!=='register'||!registrationBed)return;
