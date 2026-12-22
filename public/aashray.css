@@ -491,7 +491,7 @@ button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 #message-recipients{display:grid;gap:5px;max-height:235px;overflow-y:auto;overscroll-behavior:contain;padding:2px}
 #inbox-compose .message-contact{display:flex;align-items:center;gap:10px;margin:0;padding:9px 10px;min-height:48px;border:1px solid #d7dee7;border-radius:12px;background:linear-gradient(155deg,#fff,#f3f6f9);cursor:pointer;box-shadow:0 1px 2px #3443570c}
 #inbox-compose .message-contact:has(input:checked){border-color:#6d849d;background:#edf3fa;box-shadow:inset 0 0 0 1px #6d849d}
-#inbox-compose .message-contact input[type=radio]{appearance:auto;flex:0 0 16px;width:16px;height:16px;min-height:0;margin:0;padding:0;accent-color:#526e8b}
+#inbox-compose .message-contact input[type=checkbox]{appearance:auto;flex:0 0 19px;width:19px;height:19px;min-height:0;margin:0;padding:0;accent-color:#526e8b}
 .message-contact-detail{display:flex;flex-direction:column;gap:3px;min-width:0}
 .message-contact-detail strong{font-size:13px;font-weight:750;color:#344357;overflow-wrap:anywhere}
 .message-contact-detail small{font-size:11px;font-weight:500}
@@ -693,3 +693,10 @@ html:has(#app-update:not([hidden])){overscroll-behavior-y:contain}
 .patient-directory-tabs.with-archive{grid-template-columns:minmax(0,1.2fr) minmax(55px,.7fr) minmax(0,1.4fr)}
 .patient-directory-tabs.with-archive button{font-size:clamp(11px,3.25vw,13px);line-height:1.2;white-space:normal;overflow-wrap:anywhere}
 .patient-directory-content #bed-directory{margin:12px 0 0;padding:4px;border:0;box-shadow:none;background:transparent}
+
+#message-recipient-field legend{float:left;line-height:36px;margin:0 10px 0 0}
+.recipient-bar{display:flex;align-items:center;justify-content:space-between;min-height:36px}
+#recipient-count{font-size:12px;color:#405a74;background:#e7eff8;border-radius:20px;padding:4px 10px;font-weight:650}
+#clear-recipients{width:auto;min-height:36px;margin:0;padding:5px 10px;color:#3e5d7c;font-size:13px;border:0;background:transparent;box-shadow:none}
+#clear-recipients:disabled{visibility:hidden}
+.recipient-help{display:block;clear:both;margin:2px 0 8px;font-size:12px;line-height:1.45;color:#546981}
