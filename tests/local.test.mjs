@@ -561,3 +561,59 @@ test('search limits archive visibility, opens the chosen admission and clears re
  assert.equal(runInNewContext("patientEditShortcut({...a,ward:'OPD'})",context),'');
  runInNewContext('resetPatientSearch()',context);assert.equal(input.value,'');assert.equal(results.innerHTML,'');
 });
+
+test('release counter bootstraps only on an old staff shell and serves uncached metadata',async()=>{
+ const {liveRelease}=await import('../deploy-staff.mjs');
+ assert.equal(await liveRelease(async url=>url.endsWith('.json')?new Response('',{status:404}):new Response('<title>AASHRAY</title>')),0);
+ assert.equal(await liveRelease(async()=>Response.json({release:8})),8);
+ await assert.rejects(()=>liveRelease(async()=>Response.json({release:-1})));
+ await assert.rejects(()=>liveRelease(async()=>new Response('',{status:503})));
+ const response=await worker.fetch(new Request('http://localhost/aashray-release.json'),env);
+ assert.equal(response.headers.get('cache-control'),'no-store');
+ assert.deepEqual(await response.json(),{release:1});
+});
+test('release badge, touch threshold, safe refresh, offline retry and form protection',async()=>{
+ const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const events={},button={addEventListener:(key,fn)=>events[key]=fn},hint={},counter={},label={};
+ const banner={querySelector:key=>({button,small:hint,strong:label,'.release-count':counter})[key]};
+ let release=5,reloads=0,dialog=false,offline=false;
+ const context={window:{scrollY:0,addEventListener:(key,fn)=>events[key]=fn},location:{reload:()=>reloads++},
+  document:{hidden:false,documentElement:{dataset:{release:'2'}},querySelector:s=>s==='#app-update'?banner:s==='dialog[open]'?dialog:null,addEventListener:(key,fn)=>events[key]=fn},
+  setInterval:fn=>events.poll=fn,MutationObserver:class{observe(){}},AbortSignal,
+  fetch:async()=>{if(offline)throw Error();return Response.json({release})},
+  signedAccount:{id:'1'},screen:'list',opdClosing:false,opdSyncing:false,mailSending:false,hodReviewBusy:false,hodAckBusy:false};
+ runInNewContext(source.slice(source.indexOf('function releaseGap('),source.indexOf("document.querySelector('#inbox-dialog').addEventListener"))+';installUpdateNotice()',context);
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));await tick();
+ assert.equal(counter.textContent,'3');assert.equal(banner.hidden,false);
+ for(const s of ['register','history','visit','analysis']){context.screen=s;await events.click();assert.equal(reloads,0)}
+ context.screen='list';dialog=true;await events.click();assert.equal(reloads,0);dialog=false;
+ const pending=events.click();context.screen='register';await pending;assert.equal(reloads,0);context.screen='list';
+ offline=true;await events.click();assert.equal(reloads,0);assert.equal(banner.hidden,false);offline=false;
+ release=2;await events.poll();assert.equal(banner.hidden,true);
+ release=3;await events.focus();assert.equal(counter.textContent,'1');
+ const pull=async dy=>{
+  events.touchstart({target:{closest:()=>null},touches:[{clientX:10,clientY:10}]});
+  events.touchmove({touches:[{clientX:10,clientY:10+dy}]});events.touchend();await tick();
+ };
+ await pull(30);assert.equal(reloads,0);
+ context.window.scrollY=200;await pull(90);assert.equal(reloads,0);
+ context.window.scrollY=0;await pull(90);assert.equal(reloads,1);
+});
+
+test('staff page and update endpoint advertise the same build on every role page',async()=>{
+ const previous=globalThis.HTMLRewriter;
+ try{
+  globalThis.HTMLRewriter=class{
+   on(selector,handler){assert.equal(selector,'html');this.handler=handler;return this}
+   transform(response){this.handler.element({setAttribute:(key,value)=>{response.headers.set('test-'+key,value)}});return response}
+  };
+  const host='https://pgich-aashray-staff.example.workers.dev';
+  const target={AASHRAY_HOSTED_DEMO:'1',ASSETS:{fetch:async()=>new Response('<html></html>',{headers:{'Content-Type':'text/html; charset=UTF-8',ETag:'old'}})}};
+  const {release}=await (await worker.fetch(new Request(host+'/aashray-release.json'),target)).json();
+  for(const path of ['/','/hod','/doctor','/opd-counsellor','/ward-counsellor','/ot','/resident']){
+   const page=await worker.fetch(new Request(host+path),target);
+   assert.equal(page.headers.get('test-data-release'),String(release));
+   assert.equal(page.headers.get('etag'),null);
+  }
+ }finally{if(previous===undefined)delete globalThis.HTMLRewriter;else globalThis.HTMLRewriter=previous}
+});
