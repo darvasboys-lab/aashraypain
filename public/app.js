@@ -53,7 +53,7 @@ function hodProgressGroups(ps){
  return [['Doctor','Doctor',ps],['OPD Counsellor','Counsellor',opd],['Ward Counsellor','Counsellor',inpatient],['Occupational Therapist','OT',ps]];
 }
 function renderProgress(ps){if(role==='HOD')return '<div class="daily-progress">'+[...hodProgressGroups(ps).map(([label,r,group])=>progressLine(label,group.filter(p=>complete(p.id,r)).length,group.length,label,false)),progressLine('All applicable disciplines',ps.filter(p=>roles.every(r=>complete(p.id,r))).length,ps.length,null,false)].join('')+'</div>';if(doctorOverviewEnabled())return renderDoctorOverview(ps);return `<div class="daily-progress">${progressLine('Daily progress',ps.filter(p=>complete(p.id,role)).length,ps.length)}</div>`}
-async function api(path,body){if(globalThis.AASHRAY_PREVIEW)return globalThis.AASHRAY_PREVIEW.api(path,body,role);let r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});let x=await r.json();if(!r.ok){if(r.status===401&&authReady&&signedAccount&&path!=='auth/login'){signedAccount=null;clearSessionView();showLogin('Session expired. Sign in again.')}throw Error(x.error||'Request failed')}return x}
+async function api(path,body){if(globalThis.AASHRAY_PREVIEW)return globalThis.AASHRAY_PREVIEW.api(path,body,role);let r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});let x=await r.json();if(!r.ok){if(r.status===401&&authReady&&signedAccount&&path!=='auth/login'){signedAccount=null;clearSessionView();showLogin('Session expired. Sign in again.')}throw Object.assign(Error(x.error||'Request failed'),{conflict:path==='register'&&r.status===409&&Array.isArray(x.matches)?x:null})}return x}
 function applyData(d){opdClosure=d.opdClosure||null;patients=d.patients;archivedPatients=d.archivedPatients||[];records=d.records;wards=d.wards;beds=d.beds;demoDay=d.day;lastSnapshot=JSON.stringify(d);if(signedAccount?.role==='Counsellor'&&signedAccount.counsellorScope==='OPD'){ward='OPD';bedDirectoryWard='OPD'}else if(ward!=='All wards'&&!wards.some(w=>w.name===ward)){ward='All wards';bedDirectoryWard=null}}
 async function load(){applyData(await api('data'))}
 function canRefresh(){return !!signedAccount&&(screen==='list'||screen==='analysis')&&!document.hidden&&!document.querySelector('#settings-dialog').open&&document.activeElement?.tagName!=='SELECT'&&document.activeElement?.id!=='review-pass'&&!hodReviewBusy}
@@ -505,6 +505,18 @@ function renderRegistration(el){
  el.innerHTML=`<button type="button" class="back-button" onclick="cancelRegistration()">← Back</button><form id="registration-form" class="card" onsubmit="registerPatient(event)"><h2>Add patient</h2><div class="formrow"><label for="reg-ward">Ward</label><select id="reg-ward" onchange="changeRegistrationWard(this.value)" required>${regWardOptions(b.ward)}</select></div><div class="formrow"><label for="reg-bed">Bed</label><select id="reg-bed" required onchange="registrationBed.bed=this.value">${regBedOptions(b.ward,b.bed)}</select><small id="reg-bed-help">${vacantBeds(b.ward).length?'Select a vacant bed.':'No vacant beds in this ward. Release a discharged patient first.'}</small></div><div class="formrow"><label for="reg-name">Patient name</label><input id="reg-name" required maxlength="100" autocomplete="off" autocapitalize="characters" oninput="upperInput(this)" placeholder="PATIENT NAME"></div><div class="formrow"><label for="reg-cr">CR number (last 4 digits)</label><input id="reg-cr" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,4)" placeholder="0000"></div><fieldset class="quick-field"><legend>Sex</legend>${tapOptions('reg-sex',[['M','Male'],['F','Female']])}</fieldset><fieldset class="quick-field"><legend>Age</legend><div class="age-entry"><input id="reg-age" type="number" aria-label="Age" min="0" max="1440" step="1" required inputmode="numeric" placeholder="Age" oninput="previewScale()">${tapOptions('reg-age-unit',[['years','Years'],['months','Months']],'years','previewScale()')}</div><small>0 months = under one month.</small><div id="age-scale-preview" class="auto-scale" aria-live="polite"></div></fieldset><p class="quiet">One shared patient record for all care teams.</p><div id="reg-error" class="error" role="alert"></div>${registrationActions(role,signedAccount?.counsellorScope)}</form>`;
 }
 function cancelRegistration(){registrationBed=null;screen='list';render();refreshShared()}
+function registrationMatchHtml(data,start){
+ const cards=data.matches.map(m=>{
+  const date=new Date(m.admittedAt);
+  const when=Number.isFinite(date.getTime())?date.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})+' IST':'Date unavailable';
+  const age=Number.isInteger(m.months)?(m.months%12===0&&m.months>0?m.months/12+' yr':m.months+' mo'):'';
+  return `<div class="card"><strong>${esc(m.name)} · CR ending ${esc(m.cr)}</strong><br>${esc(m.sex||'')} · ${age}<br><b>${esc(m.ward)} · ${m.ward==='OPD'?'Slot':'Bed'} ${esc(String(m.bed))}</b><br>Admitted ${esc(when)}</div>`;
+ }).join('');
+ return '<strong>Possible duplicate</strong><p>Active records with the same name and last four CR digits</p>'+cards+
+  (data.restricted?'<p>A match is outside your assigned area.</p>':'')+
+  '<p>If this is the same patient, use the existing record.</p>'+
+  (data.reviewToken?'<p>Check the full CR number against the hospital record before adding a different patient.</p><button type="button" class="primary" id="confirm-separate">Reviewed — add another patient'+(start?' &amp; start assessment':'')+'</button>':'<p>Ask a doctor to review and register a different patient from their own account.</p>');
+}
 async function registerPatient(e){
  e.preventDefault();const err=document.querySelector('#reg-error'),profile=getProfile(),form=document.querySelector('#registration-form');
  const actor=signedAccount?.id,registeredRole=role,startAssessment=registrationCanStart(registeredRole)&&e.submitter?.id==='reg-save-start';
@@ -514,11 +526,29 @@ async function registerPatient(e){
  if(!registrationBed?.bed){err.textContent='Select a vacant bed.';return}
  if(!name||!/^[0-9]{4}$/.test(crLast4)||!['M','F'].includes(sex)||!Number.isInteger(months)||months<0||months>1440){err.textContent='Enter name, four CR digits, sex and valid age.';return}
  const buttons=[...form.querySelectorAll('button[type="submit"]')];form.dataset.saving='1';buttons.forEach(b=>b.disabled=true);
+ form.inert=true;
+ const reviewToken=form.reviewToken;
+ delete form.reviewToken;
+ err.textContent='';
+ const target={...registrationBed};
  let result;
- try{result=await api('register',{...registrationBed,name,crLast4,months,sex,role,staffName:formatStaffName(profile.name),designation:profile.designation})}
- catch(ex){err.textContent=ex.message;delete form.dataset.saving;buttons.forEach(b=>b.disabled=false);return}
+ try{result=await api('register',{...target,reviewToken,name,crLast4,months,sex,role,staffName:formatStaffName(profile.name),designation:profile.designation})}
+ catch(ex){
+  form.inert=false;delete form.dataset.saving;buttons.forEach(b=>b.disabled=false);
+  if(!form.isConnected||signedAccount?.id!==actor)return;
+  if(!ex.conflict){err.textContent=ex.message;return}
+  err.innerHTML=registrationMatchHtml(ex.conflict,startAssessment);
+  const confirm=err.querySelector('#confirm-separate');
+  if(confirm)confirm.onclick=()=>{
+   form.reviewToken=ex.conflict.reviewToken;
+   try{form.requestSubmit(e.submitter||undefined)}finally{delete form.reviewToken}
+  };
+  form.oninput=()=>{err.textContent='';form.oninput=null};
+  err.scrollIntoView({block:'nearest'});
+  return;
+ }
  if(signedAccount?.id!==actor||role!==registeredRole||screen!=='register'||!registrationBed)return;
- const registeredWard=registrationBed.ward;registrationBed=null;screen='list';ward=registeredWard;bedDirectoryWard=registeredWard;patientDirectoryTab='active';
+ const registeredWard=target.ward;registrationBed=null;screen='list';ward=registeredWard;bedDirectoryWard=registeredWard;patientDirectoryTab='active';
  try{await load();if(signedAccount?.id!==actor||role!==registeredRole||screen!=='list')return;if(startAssessment&&result?.id&&patients.some(p=>p.id===result.id)){begin(result.id);return}render();if(startAssessment)document.querySelector('#app').insertAdjacentHTML('afterbegin','<p class="quiet" role="status">Registration saved. Open the patient from the directory to start assessment.</p>')}
  catch{if(signedAccount?.id!==actor||role!==registeredRole||screen!=='list')return;render();const box=document.querySelector('#app');box.insertAdjacentHTML('afterbegin','<p class="quiet" role="status">Registration saved. Refresh to see the patient.</p>')}
 }
