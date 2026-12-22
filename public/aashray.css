@@ -588,3 +588,16 @@ button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 .analysis-outcome .analysis-donut-layout{margin-top:9px}
 .analysis-outcome .analysis-legend{grid-template-columns:1fr}
 .analysis-empty{font-size:12px;color:#627186;margin:9px 0 2px;padding:11px;border-radius:12px;background:#edf1f6}
+
+.patient-tools{display:grid;grid-template-columns:1fr 1.18fr;gap:10px;margin:8px 0 17px}
+.patient-tools button,.patient-tools button.primary.add-patient{min-width:0;min-height:46px;margin:0;padding:8px 4px;font-size:14px}
+#patient-search{width:min(94vw,480px);padding:18px;max-height:88dvh;overflow:auto}
+#patient-search h2{margin:0}
+#patient-search input{width:100%;margin-top:14px;font-size:16px}
+#patient-search [role=status]{font-size:13px;margin:10px 0 4px}
+.lookup-results{max-height:50dvh;overflow:auto;overscroll-behavior:contain}
+.lookup-results article{padding:12px 3px;border-top:1px solid #d7e0ea}
+#patient-search .lookup-record{display:grid;gap:5px;width:100%;text-align:left;background:none;box-shadow:none;border:0;padding:6px 3px;overflow-wrap:anywhere;white-space:normal}
+.lookup-record small{color:#4c6078;font-weight:500}
+.lookup-results .edit-identity{margin:6px 0;width:100%}
+.patient-actions .edit-identity{white-space:normal;font-size:13px}

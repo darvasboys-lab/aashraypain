@@ -529,3 +529,35 @@ test('review card shows IST date, escapes names and keeps assessment intent',()=
  assert.doesNotMatch(html,/<TEST>|confirm-separate/);
  assert.match(render({...data,reviewToken:'token'},true),/Reviewed — add another patient &amp; start assessment/);
 });
+
+test('search handles partial names, CR suffixes, leading zeros and all matching IDs',()=>{
+ const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const find=runInNewContext(source.slice(source.indexOf('function findPatientMatches('),source.indexOf('function patientEditShortcut('))+';findPatientMatches');
+ const a={id:'a',name:'TEST ONE',crLast4:'0021'},b={id:'b',name:'TEST TWO',crLast4:'0021'},c={id:'c',name:'ANOTHER',crLast4:'0012'};
+ const ids=q=>Array.from(find(q,[a,b],[c]),x=>x.id);
+ assert.deepEqual(ids('  st    On '),['a']);assert.deepEqual(ids('0021'),['a','b']);
+ assert.deepEqual(ids('001'),['c']);assert.deepEqual(ids('  '),[]);assert.deepEqual(ids('10021'),[]);
+ assert.deepEqual(ids('missing'),[]);
+});
+
+test('search limits archive visibility, opens the chosen admission and clears results on close',()=>{
+ const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const input={value:'0021'},status={},results={replaceChildren(){this.innerHTML=''}};
+ const search={open:true,close(){this.open=false},querySelector:q=>q==='input'?input:q==='[role=status]'?status:results};
+ const fields={},edit={querySelector:q=>fields[q]??={reset(){}},showModal(){this.open=true}};
+ const document={querySelector:q=>q==='#patient-search'?search:edit};
+ const a={id:'a',name:'TEST <ONE>',crLast4:'0021',months:25,sex:'F',ward:'Test ward',bed:'4'};
+ const b={...a,id:'b',name:'TEST TWO',bed:'7'},c={...a,id:'c',name:'PAST RECORD',dischargedAt:'2026-12-20T00:00:00Z'};
+ const context={location:{pathname:'/'},localStorage:{getItem:()=>null},document,a,b,c};
+ const prefix=source.slice(0,source.indexOf("document.querySelector('#inbox-dialog').addEventListener"));
+ runInNewContext(prefix+`;signedAccount={id:'staff',role:'Counsellor',counsellorScope:'Ward'};patients=[a,b];archivedPatients=[c];updatePatientSearch()`,context);
+ assert.doesNotMatch(results.innerHTML,/PAST RECORD|<ONE>/);assert.match(results.innerHTML,/&lt;ONE&gt;/);
+ assert.equal(status.textContent,'2 matches');
+ runInNewContext("signedAccount.role='Doctor';updatePatientSearch()",context);
+ assert.match(results.innerHTML,/PAST RECORD/);assert.equal((results.innerHTML.match(/Edit name \/ CR/g)||[]).length,2);
+ runInNewContext("editFromList('b')",context);
+ assert.equal(edit.open,true);assert.equal(fields['#edit-name'].value,'TEST TWO');assert.equal(fields['#edit-new-cr'].value,'0021');
+ assert.equal(runInNewContext("editPatientSnapshot.id",context),'b');
+ assert.equal(runInNewContext("patientEditShortcut({...a,ward:'OPD'})",context),'');
+ runInNewContext('resetPatientSearch()',context);assert.equal(input.value,'');assert.equal(results.innerHTML,'');
+});
