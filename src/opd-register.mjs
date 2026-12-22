@@ -17,11 +17,14 @@ export function validateOpdRegister(raw){
 const validSecret=env=>typeof env.AASHRAY_OPD_EXPORT_TOKEN==='string'&&/^[a-f0-9]{64}$/.test(env.AASHRAY_OPD_EXPORT_TOKEN)&&env.AASHRAY_OPD_EXPORT_TOKEN!==env.AASHRAY_REPORT_TOKEN;
 const latestOutcomeId="(SELECT v.id FROM visits v WHERE v.admission_id=a.id AND v.role='Counsellor' AND v.ended_at IS NOT NULL ORDER BY v.ended_at DESC,v.id DESC LIMIT 1)";
 const latestRegisterId="(SELECT v.id FROM visits v JOIN opd_register r ON r.visit_id=v.id WHERE v.admission_id=a.id AND v.role='Counsellor' AND v.state='Completed' ORDER BY v.ended_at DESC,v.id DESC LIMIT 1)";
-const rosterVersion=`json_array(a.admitted_at,a.discharged_at,${latestOutcomeId},${latestRegisterId})`;
+// Keep the original receipt format for unchanged names. A new correction ID
+// invalidates old or in-flight roster receipts without overwriting signed assessments.
+const nameRevision="COALESCE((SELECT c.id FROM patient_detail_corrections c WHERE c.admission_id=a.id AND c.old_name<>c.new_name ORDER BY c.rowid DESC LIMIT 1),'')";
+const rosterVersion=`(json_array(a.admitted_at,a.discharged_at,${latestOutcomeId},${latestRegisterId}) || ${nameRevision})`;
 const rosterVerified=`EXISTS(SELECT 1 FROM opd_patient_list_receipts pr WHERE pr.admission_id=a.id AND pr.snapshot_version=${rosterVersion})`;
 const rosterState=`SELECT a.id,a.admitted_at,a.discharged_at,p.name,latest.state AS outcome,
  registered.id AS assessment_id,registered.day AS assessment_day,r.parent_name,r.diagnosis,r.instrument,r.score,
- json_array(a.admitted_at,a.discharged_at,latest.id,registered.id) AS snapshot_version,pr.snapshot_version AS verified_version
+ json_array(a.admitted_at,a.discharged_at,latest.id,registered.id) || ${nameRevision} AS snapshot_version,pr.snapshot_version AS verified_version
  FROM admissions a JOIN patients p ON p.id=a.patient_id
  LEFT JOIN visits latest ON latest.id=${latestOutcomeId}
  LEFT JOIN visits registered ON registered.id=${latestRegisterId}
@@ -62,10 +65,11 @@ export async function requestOpdSync(env,actor,now=Date.now()){
 }
 // Stable order lets the confirmation bind to this exact set of encounters and open visits.
 const opdCohort=`SELECT a.id,a.admitted_at,
+  (SELECT c.id FROM patient_detail_corrections c WHERE c.admission_id=a.id ORDER BY c.rowid DESC LIMIT 1) AS correction,
   (${readyClause}) AS ready,(${rosterVerified}) AS synced,${latestRegisterId} IS NOT NULL AS registered,
   (SELECT group_concat(id,',') FROM (SELECT id FROM visits WHERE admission_id=a.id AND ended_at IS NULL ORDER BY id)) AS unfinished
   FROM admissions a WHERE a.ward='OPD' AND a.discharged_at IS NULL ORDER BY a.admitted_at,a.id`;
-const cohortQuery=`SELECT json_group_array(json_array(id,admitted_at,ready,synced,registered,unfinished)) AS snapshot FROM (${opdCohort})`;
+const cohortQuery=`SELECT json_group_array(json_array(id,admitted_at,ready,synced,registered,unfinished,correction)) AS snapshot FROM (${opdCohort})`;
 async function readCohort(env){
  const {snapshot}=await env.DB.prepare(cohortQuery).first();
  const results=JSON.parse(snapshot).map(([id,admitted_at,ready,synced,registered,unfinished])=>({id,admitted_at,ready,synced,registered,unfinished}));

@@ -622,11 +622,11 @@ function findPatientMatches(query,active,archive){
   : p.name.toUpperCase().replace(/\s+/g,' ').includes(key));
 }
 function patientEditShortcut(p){
- return canManageInpatient(p)?`<button type="button" class="journey-button edit-identity" data-id="${esc(p.id)}" onclick="editFromList(this.dataset.id)">Edit name / CR</button>`:'';
+ return canEditPatient(p)?`<button type="button" class="journey-button edit-identity" data-id="${esc(p.id)}" onclick="editFromList(this.dataset.id)">Edit details</button>`:'';
 }
 function editFromList(id){
  const p=patients.find(x=>x.id===id);
- if(screen!=='list'||!canManageInpatient(p)||visit?.verified)return;
+ if(screen!=='list'||!canEditPatient(p)||visit?.verified)return;
  document.querySelector('#patient-search').close();
  pid=p.id;
  openPatientEdit();
@@ -813,19 +813,22 @@ function caseHistoryPanel(){
 }
 function collectCaseHistory(){return [...document.querySelectorAll('.case-history-field')].filter(x=>x.value.trim()).map(x=>x.dataset.title+': '+x.value.trim()).join('\n')}
 
-function canManageInpatient(p){
+function canEditPatient(p){
  const a=signedAccount;
- return !!p&&!p.dischargedAt&&p.ward!=='OPD'&&!globalThis.AASHRAY_PREVIEW&&['Doctor','Counsellor','OT','HOD'].includes(a?.role)&&!(a.role==='Counsellor'&&a.counsellorScope!=null&&a.counsellorScope!=='Ward');
+ if(!p||p.dischargedAt||globalThis.AASHRAY_PREVIEW||!['Doctor','Counsellor','OT','HOD'].includes(a?.role))return false;
+ if(a.role!=='Counsellor'||a.counsellorScope==null)return true;
+ return p.ward==='OPD'?a.counsellorScope==='OPD':a.counsellorScope==='Ward';
 }
+function canManageInpatient(p){return canEditPatient(p)&&p.ward!=='OPD'}
 function canDischarge(p){return canManageInpatient(p)||!!p&&!p.dischargedAt&&['Doctor','HOD'].includes(signedAccount?.role)}
 function dischargeButton(p){return canDischarge(p)?'<button type="button" class="discharge-button" onclick="openDischarge()">'+(p.ward==='OPD'?'Discharge':'Release bed')+'</button>':''}
-function patientEditButton(p){return canManageInpatient(p)?'<button type="button" class="patient-edit-button" onclick="openPatientEdit()">Edit patient details</button>':''}
+function patientEditButton(p){return canEditPatient(p)?'<button type="button" class="patient-edit-button" onclick="openPatientEdit()">Edit patient details</button>':''}
 let editPatientSnapshot=null;
 function openPatientEdit(){
- const p=patient();if(!canManageInpatient(p)||visit?.verified)return;
+ const p=patient();if(!canEditPatient(p)||visit?.verified)return;
  const d=document.querySelector('#patient-edit-dialog');
  d.querySelector('form').reset();editPatientSnapshot={id:p.id,actor:signedAccount.id,name:p.name,crLast4:p.crLast4,months:p.months,sex:p.sex??null,ward:p.ward};
- d.querySelector('.discharge-patient').textContent=p.name+' · CR '+p.crLast4+' · '+wardName(p.ward)+' · Bed '+p.bed;
+ d.querySelector('.discharge-patient').textContent=p.name+' · CR '+p.crLast4+' · '+wardName(p.ward)+(p.ward==='OPD'?' · Slot ':' · Bed ')+p.bed;
  d.querySelector('#edit-name').value=p.name;d.querySelector('#edit-new-cr').value=p.crLast4;
  d.querySelector('#edit-age-years').value=Math.floor(p.months/12);d.querySelector('#edit-age-months').value=p.months%12;
  d.querySelector('#edit-sex').value=p.sex||'';d.querySelector('#patient-edit-error').textContent='';
@@ -833,7 +836,7 @@ function openPatientEdit(){
 }
 async function submitPatientEdit(e){
  e.preventDefault();const d=document.querySelector('#patient-edit-dialog'),snapshot=editPatientSnapshot,p=patient(),btn=d.querySelector('button[type=submit]'),cancel=d.querySelector('.discharge-cancel'),err=d.querySelector('#patient-edit-error');
- if(!snapshot||!canManageInpatient(p)||p.id!==snapshot.id||signedAccount?.id!==snapshot.actor||visit?.verified){err.textContent='Patient or account changed. Reopen the patient.';return}
+ if(!snapshot||!canEditPatient(p)||p.id!==snapshot.id||signedAccount?.id!==snapshot.actor||visit?.verified){err.textContent='Patient or account changed. Reopen the patient.';return}
  const get=id=>d.querySelector('#'+id).value.trim();
  const years=Number(get('edit-age-years')),remainder=Number(get('edit-age-months')),months=years*12+remainder;
  const details={name:get('edit-name').toUpperCase(),crLast4:get('edit-new-cr'),months,sex:get('edit-sex')};
@@ -850,7 +853,9 @@ async function submitPatientEdit(e){
   patients=patients.map(x=>x.id===snapshot.id?{...x,...details,name:details.name.replace(/\s+/g,' ')}:x);
   let refreshed=true;try{await load()}catch{refreshed=false}
   if(signedAccount?.id!==snapshot.actor)return;
-  render();document.querySelector('#app').insertAdjacentHTML('afterbegin','<p class="discharge-success" role="status">'+(refreshed?'Patient details corrected. Assessment history preserved.':'Correction saved. Refresh before starting an assessment.')+'</p>');
+  const correctedName=snapshot.ward==='OPD'&&snapshot.name!==details.name.replace(/\s+/g,' ');
+  const notice=refreshed?'Patient details corrected. Assessment history preserved.':'Correction saved. Refresh before starting an assessment.';
+  render();document.querySelector('#app').insertAdjacentHTML('afterbegin','<p class="discharge-success" role="status">'+notice+(correctedName?' Sync the OPD patient list to update the name. Saved register entries retain their original name.':'')+'</p>');
  }catch(ex){if(signedAccount?.id===snapshot.actor){err.textContent=ex.message;btn.disabled=false}}
  finally{cancel.disabled=false}
 }
