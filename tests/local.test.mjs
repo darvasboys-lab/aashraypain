@@ -478,12 +478,12 @@ test('HOD Smart Analysis charts count only documented observations; no pending o
  const render=source.slice(source.indexOf('function progressLine('),source.indexOf('async function api('));
  const home=runInNewContext(render+';renderProgress([{id:"a",ward:"OPD"},{id:"b",ward:"PHO"}])',{role:'HOD',roles:['Doctor','Counsellor','OT'],complete:(id,r)=>id==='a'&&r==='Doctor',esc:x=>x,rolePresenceHtml:()=>''});
  assert.equal((home.match(/role="progressbar"/g)||[]).length,5);
- assert.match(home,/<strong>1\/2<\/strong>/);
- assert.match(home,/OPD Counsellor[\s\S]*?<strong>0\/1<\/strong>/);
- assert.doesNotMatch(home,/<strong>[^<]*%/);
+ assert.match(home,/<strong>1<\/strong>/);
+ assert.match(home,/OPD Counsellor[\s\S]*?<strong>0<\/strong>/);
+ assert.equal((home.match(/<strong>[0-9]+<\/strong>/g)||[]).length,5);
  assert.match(home,/width:50%/);
  const emptyHome=runInNewContext(render+';renderProgress([])',{role:'HOD',roles:['Doctor','Counsellor','OT'],complete:()=>false,esc:x=>x,rolePresenceHtml:()=>''});
- assert.equal((emptyHome.match(/<strong>0\/0<\/strong>/g)||[]).length,5);
+ assert.equal((emptyHome.match(/<strong>0<\/strong>/g)||[]).length,5);
  assert.equal(runInNewContext(source.slice(source.indexOf('function renderProgress('),source.indexOf('async function api('))+';renderProgress([])',{role:'Counsellor',doctorOverviewEnabled:()=>false,progressLine:()=>'<div>Daily progress</div>'}),'<div class="daily-progress"><div>Daily progress</div></div>');
 });
 test('active matches require an authenticated doctor and a current review',async()=>{
