@@ -690,9 +690,6 @@ html:has(#app-update:not([hidden])){overscroll-behavior-y:contain}
 .guide-news h3{font-size:17px;margin:0 0 9px}
 .guide-news p{font-size:14px;line-height:1.45;color:#415469;margin:7px 0 0}
 #refresh-hint:not([hidden]){position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:1000;width:max-content;max-width:88vw;background:#304259;color:white;padding:10px 16px;border-radius:22px;font-size:13px;pointer-events:none;box-shadow:0 4px 12px #172e4530}
-.patient-directory-tabs.with-archive{grid-template-columns:minmax(0,1.2fr) minmax(55px,.7fr) minmax(0,1.4fr)}
-.patient-directory-tabs.with-archive button{font-size:clamp(11px,3.25vw,13px);line-height:1.2;white-space:normal;overflow-wrap:anywhere}
-.patient-directory-content #bed-directory{margin:12px 0 0;padding:4px;border:0;box-shadow:none;background:transparent}
 
 #message-recipient-field legend{float:left;line-height:36px;margin:0 10px 0 0}
 .recipient-bar{display:flex;align-items:center;justify-content:space-between;min-height:36px}
@@ -700,3 +697,5 @@ html:has(#app-update:not([hidden])){overscroll-behavior-y:contain}
 #clear-recipients{width:auto;min-height:36px;margin:0;padding:5px 10px;color:#3e5d7c;font-size:13px;border:0;background:transparent;box-shadow:none}
 #clear-recipients:disabled{visibility:hidden}
 .recipient-help{display:block;clear:both;margin:2px 0 8px;font-size:12px;line-height:1.45;color:#546981}
+.ward-opd-summary{border-top:1px solid #e2e8ef;margin-top:12px}
+.ward-opd-summary summary{padding:12px 0 2px;cursor:pointer;color:#435871}
