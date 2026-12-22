@@ -21,6 +21,7 @@ db.exec(readFileSync(new URL('../migrations/0019_inpatient_detail_corrections.sq
 db.exec(readFileSync(new URL('../migrations/0020_opd_manual_sync.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('../migrations/0021_opd_patient_list.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('../migrations/0022_ward_counsellor_details.sql',import.meta.url),'utf8'));
+db.exec(readFileSync(new URL('../migrations/0023_registration_reviews.sql',import.meta.url),'utf8'));
 const DB={prepare(sql){const make=(args=[])=>({bind(...a){return make(a)},async all(){return {results:db.prepare(sql).all(...args)}},async first(){return db.prepare(sql).get(...args)},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}});return make()},async batch(stmts){db.exec('BEGIN');try{let out=[];for(const s of stmts)out.push(await s.run());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
 const env={DB,TEST_LEGACY_API:'1'};async function request(path,body,host='localhost:8787',origin='http://localhost:8787'){return worker.fetch(new Request('http://'+host+'/api/'+path,body?{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}:{}),env)}
 test('scoring boundaries and incomplete items',()=>{assert.equal(painScore('NIPS',{0:1,1:2,2:1,3:1,4:1,5:1},null),7);assert.equal(painScore('FLACC',{0:2,1:2,2:2,3:2,4:2},null),10);assert.equal(painScore('NRS',{},0),0);assert.throws(()=>painScore('FPS-R',{},3));assert.throws(()=>painScore('FLACC',{0:0},null));assert.throws(()=>painScore('NIPS',{0:2,1:2,2:1,3:1,4:1,5:1},null));assert.equal(istDay('2026-12-15T19:00:00Z'),'2026-12-16')});
@@ -484,4 +485,47 @@ test('HOD Smart Analysis charts count only documented observations; no pending o
  const emptyHome=runInNewContext(render+';renderProgress([])',{role:'HOD',roles:['Doctor','Counsellor','OT'],complete:()=>false,esc:x=>x,rolePresenceHtml:()=>''});
  assert.equal((emptyHome.match(/<strong>0\/0<\/strong>/g)||[]).length,5);
  assert.equal(runInNewContext(source.slice(source.indexOf('function renderProgress('),source.indexOf('async function api('))+';renderProgress([])',{role:'Counsellor',doctorOverviewEnabled:()=>false,progressLine:()=>'<div>Daily progress</div>'}),'<div class="daily-progress"><div>Daily progress</div></div>');
+});
+test('active matches require an authenticated doctor and a current review',async()=>{
+ const base='https://pgich-aashray-demo.example.workers.dev',henv={...env,AASHRAY_HOSTED_DEMO:'1',STAFF_AUTH_KEY:'d'.repeat(64)};
+ const call=(path,body,cookie='')=>worker.fetch(new Request(base+'/api/'+path,{method:body?'POST':'GET',headers:{Origin:base,'Content-Type':'application/json',Cookie:cookie,'CF-Connecting-IP':'192.0.2.89'},...(body?{body:JSON.stringify(body)}:{})}),henv);
+ const cookies={};
+ for(const [username,role] of [['reviewdoc','Doctor'],['reviewot','OT'],['reviewopd','Counsellor']]){
+  assert.equal((await call('auth/signup',{username,pin:'1234',role,counsellorScope:'OPD',name:'SAMPLE '+role,designation:role})).status,201);
+  db.prepare("UPDATE staff_accounts SET status='approved' WHERE username=?").run(username);
+  const login=await call('auth/login',{username,pin:'1234'});assert.equal(login.status,200);cookies[role]=login.headers.get('Set-Cookie').split(';')[0];
+ }
+ const [a,b,c]=db.prepare("SELECT ward,bed FROM ward_beds w WHERE ward!='OPD' AND NOT EXISTS(SELECT 1 FROM admissions WHERE ward=w.ward AND bed=w.bed AND discharged_at IS NULL) LIMIT 3").all();
+ const reg={name:'REVIEW TEST',crLast4:'0007',months:72,sex:'F'};
+ const save=(loc,extra={},session=cookies.Doctor)=>call('register',{...reg,...loc,...extra},session);
+ const original=await save(a);assert.equal(original.status,201);
+ const id=(await original.json()).id;
+ const staff=await (await save(b,{role:'Doctor'},cookies.OT)).json();
+ assert.equal(staff.reviewToken,null);
+ assert.equal(staff.matches[0].bed,a.bed);assert.equal(staff.matches[0].ward,a.ward);
+ assert.equal(staff.matches[0].name,reg.name);assert.ok(staff.matches[0].admittedAt);
+ const opd=db.prepare("SELECT ward,bed FROM ward_beds w WHERE ward='OPD' AND NOT EXISTS(SELECT 1 FROM admissions WHERE ward=w.ward AND bed=w.bed AND discharged_at IS NULL) LIMIT 1").get();
+ assert.ok(opd);
+ const limited=await (await save(opd,{role:'Doctor'},cookies.Counsellor)).json();
+ assert.deepEqual(limited.matches,[]);assert.equal(limited.restricted,true);assert.equal(limited.reviewToken,null);
+ const {reviewToken}=await (await save(b)).json();assert.ok(reviewToken);
+ assert.equal((await save(b,{role:'Doctor',reviewToken},cookies.OT)).status,403);
+ assert.equal((await save(c,{reviewToken})).status,409);
+ assert.equal((await save(b,{reviewToken,months:73})).status,409);
+ const stale=await (await save(c)).json();
+ const approved=await save(b,{reviewToken});assert.equal(approved.status,201,await approved.clone().text());
+ const second=(await approved.json()).id;
+ assert.equal(db.prepare('SELECT matched_ids FROM registration_reviews WHERE admission_id=?').get(second).matched_ids,JSON.stringify([id]));
+ assert.equal((await save(b,{reviewToken})).status,409);
+ const changed=await save(c,{reviewToken:stale.reviewToken});assert.equal(changed.status,409);
+ assert.equal((await changed.json()).matches.length,2);
+ assert.equal(db.prepare('SELECT count(*) AS n FROM patients WHERE name=?').get(reg.name).n,2);
+});
+test('review card shows IST date, escapes names and keeps assessment intent',()=>{
+ const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const render=runInNewContext(source.slice(source.indexOf('function registrationMatchHtml'),source.indexOf('async function registerPatient'))+';registrationMatchHtml',{esc:x=>x.replaceAll('<','&lt;')});
+ const data={matches:[{name:'<TEST>',cr:'0007',ward:'Test Ward',bed:'1',admittedAt:'2026-12-20T22:00:00Z',sex:'M',months:72}]};
+ const html=render(data,false);assert.match(html,/21 Dec,? 2026/);assert.match(html,/Test Ward · Bed 1/);
+ assert.doesNotMatch(html,/<TEST>|confirm-separate/);
+ assert.match(render({...data,reviewToken:'token'},true),/Reviewed — add another patient &amp; start assessment/);
 });

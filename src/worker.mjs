@@ -132,15 +132,49 @@ export default {async scheduled(event,env){
   const occupied=()=>env.DB.prepare('SELECT id FROM admissions WHERE ward=? AND bed=? AND discharged_at IS NULL').bind(ward,bed).first();
   if(await occupied())return json({error:'Bed already registered. Return to the list to see the shared record.'},409);
   const patientId=crypto.randomUUID(),admissionId=crypto.randomUUID(),now=new Date().toISOString();
+  const matchSQL=`SELECT a.id,a.ward,a.bed,a.admitted_at AS admittedAt,p.name,p.months,p.sex,p.cr_last4 AS cr
+   FROM admissions a JOIN patients p ON p.id=a.patient_id
+   WHERE a.discharged_at IS NULL AND p.name=? COLLATE NOCASE AND p.cr_last4=? ORDER BY a.id`;
+  const lookup=async()=> (await env.DB.prepare(matchSQL).bind(name,cr).all()).results;
+  const matches=await lookup(),doctor=account?.role==='Doctor';
+  if(b.reviewToken!=null&&!doctor)return json({error:'Only a signed-in doctor can confirm a separate patient.'},403);
+  // Bind the confirmation to this doctor, the submitted form and every active match.
+  async function tokenFor(rows){
+   const enc=new TextEncoder();
+   const key=await crypto.subtle.importKey('raw',enc.encode(env.STAFF_AUTH_KEY),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+   const data=JSON.stringify(['registration-review',account.id,ward,bed,name,cr,months,b.sex,rows.map(m=>[m.id,m.ward,m.bed,m.admittedAt,m.name,m.months,m.sex,m.cr])]);
+   return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign('HMAC',key,enc.encode(data)))));
+  }
+  async function conflict(rows){
+   if(!rows.length)return json({error:'The active records changed. Check the details and save again.'},409);
+   const visible=rows.filter(m=>wardAllowed(account,m.ward));
+   return json({error:'Matching name and last four CR digits found.',matches:visible.map(({id,...m})=>m),
+    restricted:visible.length!==rows.length,reviewToken:doctor?await tokenFor(rows):null},409);
+  }
+  if(matches.length||b.reviewToken!=null){
+   if(!matches.length||!doctor||!b.reviewToken||b.reviewToken!==await tokenFor(matches))return conflict(matches);
+  }
+  const review=[];
+  if(matches.length){
+   // Recheck the whole snapshot inside D1's atomic batch, including changes during review.
+   review.push(env.DB.prepare(`INSERT INTO registration_reviews(admission_id,doctor_id,reviewed_at,matched_ids,snapshot_current)
+    WITH current_matches AS (${matchSQL})
+    SELECT ?,?,?,?,(SELECT count(*) FROM current_matches)=? AND NOT EXISTS (
+      SELECT id,ward,bed,admittedAt,name,months,sex,cr FROM current_matches
+      EXCEPT SELECT value->>'$.id',value->>'$.ward',value->>'$.bed',value->>'$.admittedAt',
+       value->>'$.name',value->>'$.months',value->>'$.sex',value->>'$.cr' FROM json_each(?)
+    )`).bind(name,cr,admissionId,account.id,now,JSON.stringify(matches.map(m=>m.id)),matches.length,JSON.stringify(matches)));
+  }
   try{
    await env.DB.batch([
+    ...review,
     env.DB.prepare('INSERT INTO patients(id,name,months,cr_last4,sex) VALUES(?,?,?,?,?)').bind(patientId,name,months,cr,b.sex),
     env.DB.prepare('INSERT INTO admissions(id,patient_id,ward,bed,admitted_at) VALUES(?,?,?,?,?)').bind(admissionId,patientId,ward,bed,now),
     env.DB.prepare('INSERT INTO admission_registration(admission_id,staff_role,staff_name,designation,registered_at,staff_account_id) VALUES(?,?,?,?,?,?)').bind(admissionId,b.role,staffName,designation,now,account?.id||null)
    ]);
   }catch(e){
    if(await occupied())return json({error:'Bed already registered by another staff member. Return to the list.'},409);
-   if(String(e.message).includes('Matching active patient already registered'))return json({error:'Matching name and CR already registered in another bed. Review the existing record.'},409);
+   if(/Matching active patient already registered|review_snapshot_changed/.test(String(e.message)))return conflict(await lookup());
    throw e;
   }
   return json({id:admissionId},201);
