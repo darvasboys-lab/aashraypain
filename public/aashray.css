@@ -605,7 +605,6 @@ button.back-button:focus-visible{outline:2px solid #607895;outline-offset:3px}
 .patient-actions .edit-identity{white-space:normal;font-size:13px}
 
 #app-update:not([hidden]){display:flex;align-items:center;gap:10px;background:#eef5ff;border:1px solid #c4d8ee;border-radius:18px;margin:10px 0;padding:10px 12px;color:#234566}
-#app-update .release-count{display:grid;place-items:center;min-width:26px;min-height:26px;padding:0 5px;border-radius:20px;background:#be3549;color:white;font-size:14px;font-weight:750}
 #app-update div{flex:1;min-width:0;font-size:14px}
 #app-update small{display:block;margin-top:3px;font-size:12px;line-height:1.35;color:#435f7b}
 #app-update button{font-size:13px;min-height:44px;padding:7px 12px}
@@ -683,3 +682,14 @@ html:has(#app-update:not([hidden])){overscroll-behavior-y:contain}
 .trend-identity h2{margin:5px 0}
 .trend-identity .resident-pain{padding:10px;flex:none;text-align:center;border-radius:15px;font-size:17px;max-width:105px}
 .trend-identity .resident-pain small{display:block;font-size:12px;color:inherit;margin-bottom:4px}
+
+/* Keep the existing header width and make announcements available through the guide. */
+#guide-button{position:relative;overflow:visible}
+#guide-count:not([hidden]){position:absolute;top:-5px;right:-4px;min-width:19px;height:19px;padding:0 4px;border-radius:20px;border:2px solid #f6f8fb;background:#c73349;color:white;font-size:11px;font-weight:750;line-height:15px;text-align:center;pointer-events:none}
+.guide-news{padding:15px;background:linear-gradient(145deg,#f4f8ff,#fff);border:1px solid #d7e2ee;border-radius:16px;margin-bottom:14px}
+.guide-news h3{font-size:17px;margin:0 0 9px}
+.guide-news p{font-size:14px;line-height:1.45;color:#415469;margin:7px 0 0}
+#refresh-hint:not([hidden]){position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:1000;width:max-content;max-width:88vw;background:#304259;color:white;padding:10px 16px;border-radius:22px;font-size:13px;pointer-events:none;box-shadow:0 4px 12px #172e4530}
+.patient-directory-tabs.with-archive{grid-template-columns:minmax(0,1.2fr) minmax(55px,.7fr) minmax(0,1.4fr)}
+.patient-directory-tabs.with-archive button{font-size:clamp(11px,3.25vw,13px);line-height:1.2;white-space:normal;overflow-wrap:anywhere}
+.patient-directory-content #bed-directory{margin:12px 0 0;padding:4px;border:0;box-shadow:none;background:transparent}
