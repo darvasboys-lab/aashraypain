@@ -311,13 +311,24 @@ function selectSortedPatients(rows,mode){
 let patientDirectoryTab='active';
 function canViewArchive(){return ['Doctor','HOD'].includes(signedAccount?.role)}
 function selectPatientDirectoryTab(tab){
- if(tab!=='active'&&(tab!=='archive'||!canViewArchive()))return;
+ if(!['active','beds'].includes(tab)&&(tab!=='archive'||!canViewArchive()))return;
  patientDirectoryTab=tab;render();
  document.querySelector('#patient-tab-'+tab)?.focus({preventScroll:true});
 }
 function renderPatientDirectory(rows,activeHtml,visibleCount=rows.length){
- const allowed=canViewArchive(),archive=allowed&&patientDirectoryTab==='archive';
- return '<section class="card patient-directory" aria-label="Patient directory"><div class="patient-directory-tabs'+(allowed?'':' single')+'" role="group" aria-label="Patient records"><button type="button" id="patient-tab-active" aria-pressed="'+!archive+'" class="'+(!archive?'active':'')+'" onclick="selectPatientDirectoryTab(\'active\')">Patient list <span>'+rows.length+'</span></button>'+(allowed?'<button type="button" id="patient-tab-archive" aria-pressed="'+archive+'" class="'+(archive?'active':'')+'" onclick="selectPatientDirectoryTab(\'archive\')">Discharged <span>'+archivedPatients.length+'</span></button>':'')+'</div>'+(!archive?'<div class="patient-sort-tools"><small role="status">'+(patientSortMode==='all'?'':esc(patientSortModes.find(x=>x.id===patientSortMode).hint)+' · '+visibleCount+' of '+rows.length)+'</small>'+patientSortButton()+'</div>':'')+'<div class="patient-directory-content">'+(archive?renderDischargeArchive():activeHtml||'<p class="quiet patient-directory-empty">'+(patientSortMode==='all'?'No active patients.':'No matching patients.')+'</p>')+'</div></section>';
+ const allowed=canViewArchive();
+ const selected=patientDirectoryTab==='archive'&&!allowed?'active':patientDirectoryTab;
+ const tab=(key,title,count)=>`<button type="button" id="patient-tab-${key}" aria-pressed="${selected===key}" class="${selected===key?'active':''}" onclick="selectPatientDirectoryTab('${key}')">${title}${count==null?'':' <span>'+count+'</span>'}</button>`;
+ const tabs=tab('active','Patients',rows.length)+tab('beds','Beds')+(allowed?tab('archive','Discharged',archivedPatients.length):'');
+ let content;
+ if(selected==='beds')content=renderBedMap();
+ else if(selected==='archive')content=renderDischargeArchive();
+ else{
+  const hint=patientSortMode==='all'?'':esc(patientSortModes.find(x=>x.id===patientSortMode).hint)+' · '+visibleCount+' of '+rows.length;
+  content='<div class="patient-sort-tools"><small role="status">'+hint+'</small>'+patientSortButton()+'</div>'+
+    (activeHtml||'<p class="quiet patient-directory-empty">'+(patientSortMode==='all'?'No active patients.':'No matching patients.')+'</p>');
+ }
+ return `<section class="card patient-directory" aria-label="Patient directory"><div class="patient-directory-tabs${allowed?' with-archive':''}" role="group" aria-label="Patient records">${tabs}</div><div class="patient-directory-content">${content}</div></section>`;
 }
 function residentPainBadge(p){
  const s=bedPain(p.id);
@@ -327,7 +338,7 @@ function renderResidentDashboard(el){
  const ps=patients.filter(p=>ward==='All wards'||p.ward===ward);
  const done=ps.filter(p=>complete(p.id,'Doctor')).length, painful=ps.filter(p=>['mild','raised','high'].includes(bedPain(p.id).tone)).length;
  const visible=selectSortedPatients(ps,patientSortMode);
- el.innerHTML=`<div class="dashboard-heading"><div class="dashboard-title"><h2>Resident dashboard</h2><small>${esc(summaryDay(demoDay))} · Read-only</small></div><div class="dashboard-ward-filter"><select aria-label="Ward" onchange="ward=this.value;render()">${[{name:'All wards',display_name:'All wards'},...wards].map(w=>`<option value="${esc(w.name)}" ${ward===w.name?'selected':''}>${esc(w.display_name)}</option>`).join('')}</select></div></div><section class="card doctor-overview" aria-label="Pain overview"><div class="row space"><strong>Pain overview</strong><small>Viewing only</small></div><div class="doctor-overview-stats">${[['Active patients',ps.length],['Pain today',painful],['Assessed today',done],['Doctor pending',ps.length-done]].map(([l,n])=>'<div><small>'+l+'</small><strong>'+n+'</strong></div>').join('')}</div>${progressLine('Doctor assessments',done,ps.length)}<p class="quiet">Latest documented pain status, not a real-time bedside assessment.</p></section>${renderBedMap()}${renderPatientDirectory(ps,visible.map(p=>`<div class="card patient resident-patient"><div><small>${esc(wardName(p.ward))} · BED ${esc(p.bed)}</small><br><strong><button type="button" class="patient-name-link" onclick="history('${esc(p.id)}')">${esc(p.name.toUpperCase())}</button></strong> · ${esc(demographics(p))}<div class="chips">${residentPainBadge(p)}</div></div><div class="patient-actions"><button type="button" class="journey-button" onclick="history('${esc(p.id)}')">View pain history</button></div></div>`).join(''),visible.length)}`;
+ el.innerHTML=`<div class="dashboard-heading"><div class="dashboard-title"><h2>Resident dashboard</h2><small>${esc(summaryDay(demoDay))} · Read-only</small></div><div class="dashboard-ward-filter"><select aria-label="Ward" onchange="ward=this.value;render()">${[{name:'All wards',display_name:'All wards'},...wards].map(w=>`<option value="${esc(w.name)}" ${ward===w.name?'selected':''}>${esc(w.display_name)}</option>`).join('')}</select></div></div><section class="card doctor-overview" aria-label="Pain overview"><div class="row space"><strong>Pain overview</strong><small>Viewing only</small></div><div class="doctor-overview-stats">${[['Active patients',ps.length],['Pain today',painful],['Assessed today',done],['Doctor pending',ps.length-done]].map(([l,n])=>'<div><small>'+l+'</small><strong>'+n+'</strong></div>').join('')}</div>${progressLine('Doctor assessments',done,ps.length)}<p class="quiet">Latest documented pain status, not a real-time bedside assessment.</p></section>${renderPatientDirectory(ps,visible.map(p=>`<div class="card patient resident-patient"><div><small>${esc(wardName(p.ward))} · BED ${esc(p.bed)}</small><br><strong><button type="button" class="patient-name-link" onclick="history('${esc(p.id)}')">${esc(p.name.toUpperCase())}</button></strong> · ${esc(demographics(p))}<div class="chips">${residentPainBadge(p)}</div></div><div class="patient-actions"><button type="button" class="journey-button" onclick="history('${esc(p.id)}')">View pain history</button></div></div>`).join(''),visible.length)}`;
 }
 // Calendar days use IST. Keep each instrument separate and never fill a missing score with zero.
 function trendDay(value){
@@ -628,7 +639,7 @@ function openPatientSearch(){
  updatePatientSearch();
  document.querySelector('#patient-search').showModal();
 }
-function render(){nav();let el=document.querySelector('#app');if(screen==='analysis'&&signedAccount?.role==='HOD')return renderSmartAnalysis(el);if(role==='Resident'){if(screen==='history')return renderResidentHistory(el);screen='list';return renderResidentDashboard(el)}if(screen==='register')return renderRegistration(el);if(screen==='visit')return renderVisit(el);if(screen==='history')return renderHistory(el);let ps=patients.filter(p=>ward==='All wards'||p.ward===ward);let rows=role==='HOD'?ps:[...ps].sort((a,b)=>Number(complete(a.id,role))-Number(complete(b.id,role)));const visibleRows=selectSortedPatients(rows,patientSortMode);el.innerHTML=`<div class="dashboard-heading"><div class="dashboard-title"><h2>${role==='HOD'||doctorOverviewEnabled()?'Daily overview':role==='Counsellor'&&signedAccount?.counsellorScope?staffRoleLabel(signedAccount)+' rounds':titles[role]+' rounds'}</h2><small>${esc(summaryDay(demoDay))}</small></div><div class="dashboard-ward-filter"><select aria-label="Ward" onchange="ward=this.value;render()">${(signedAccount?.role==='Counsellor'&&signedAccount.counsellorScope==='OPD'?wards:[{name:'All wards',display_name:'All wards'},...wards]).map(w=>`<option value="${esc(w.name)}" ${ward===w.name?'selected':''}>${esc(w.display_name)}</option>`).join('')}</select></div></div>${signedAccount?.role==='HOD'?'<button type="button" class="smart-analysis-entry" onclick="openSmartAnalysis()"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 19V5m0 14h16M8 15v-4m5 4V7m5 8v-6"/></svg><span>Smart Analysis</span><span aria-hidden="true">›</span></button>':''}${renderProgress(ps)}<div class="patient-tools"><button type="button" class="primary add-patient" onclick="showAddPatient()">＋ Add patient</button><button type="button" class="patient-search-trigger" aria-label="Search patients by name or CR number" title="Search by name or CR" aria-haspopup="dialog" aria-controls="patient-search" onclick="openPatientSearch()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.75"/><path d="m15.5 15.5 5 5"/></svg></button></div>${renderBedMap()}${renderPatientDirectory(rows,visibleRows.map(p=>`<div class="card patient"><div><small>${esc(wardName(p.ward))} · BED ${p.bed}</small><br><strong>${[...roles,'HOD'].includes(role)?`<button type="button" class="patient-name-link" onclick="history('${esc(p.id)}')">${esc(p.name.toUpperCase())}</button>`:esc(p.name.toUpperCase())}</strong> · ${demographics(p)}<br><small>CR ${esc(p.crLast4)}</small><div class="chips">${role==='HOD'?roles.map(r=>roleChip(p.id,r)).join(''):roleChip(p.id,role)}</div></div><div class="patient-actions">${patientEditShortcut(p)}${role!=='HOD'?`<button type="button" class="journey-button" onclick="history('${esc(p.id)}')">${role==='Doctor'?'View journey':'Visit log'}</button>`:''}<button class="${role==='HOD'?'':'primary'}" onclick="${role==='HOD'?'history':'begin'}('${esc(p.id)}')">${role==='HOD'?'View journey':complete(p.id,role)?'Reassess':'Start visit'}</button></div></div>`) .join(''),visibleRows.length)}`}
+function render(){nav();let el=document.querySelector('#app');if(screen==='analysis'&&signedAccount?.role==='HOD')return renderSmartAnalysis(el);if(role==='Resident'){if(screen==='history')return renderResidentHistory(el);screen='list';return renderResidentDashboard(el)}if(screen==='register')return renderRegistration(el);if(screen==='visit')return renderVisit(el);if(screen==='history')return renderHistory(el);let ps=patients.filter(p=>ward==='All wards'||p.ward===ward);let rows=role==='HOD'?ps:[...ps].sort((a,b)=>Number(complete(a.id,role))-Number(complete(b.id,role)));const visibleRows=selectSortedPatients(rows,patientSortMode);el.innerHTML=`<div class="dashboard-heading"><div class="dashboard-title"><h2>${role==='HOD'||doctorOverviewEnabled()?'Daily overview':role==='Counsellor'&&signedAccount?.counsellorScope?staffRoleLabel(signedAccount)+' rounds':titles[role]+' rounds'}</h2><small>${esc(summaryDay(demoDay))}</small></div><div class="dashboard-ward-filter"><select aria-label="Ward" onchange="ward=this.value;render()">${(signedAccount?.role==='Counsellor'&&signedAccount.counsellorScope==='OPD'?wards:[{name:'All wards',display_name:'All wards'},...wards]).map(w=>`<option value="${esc(w.name)}" ${ward===w.name?'selected':''}>${esc(w.display_name)}</option>`).join('')}</select></div></div>${signedAccount?.role==='HOD'?'<button type="button" class="smart-analysis-entry" onclick="openSmartAnalysis()"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 19V5m0 14h16M8 15v-4m5 4V7m5 8v-6"/></svg><span>Smart Analysis</span><span aria-hidden="true">›</span></button>':''}${renderProgress(ps)}<div class="patient-tools"><button type="button" class="primary add-patient" onclick="showAddPatient()">＋ Add patient</button><button type="button" class="patient-search-trigger" aria-label="Search patients by name or CR number" title="Search by name or CR" aria-haspopup="dialog" aria-controls="patient-search" onclick="openPatientSearch()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.75"/><path d="m15.5 15.5 5 5"/></svg></button></div>${renderPatientDirectory(rows,visibleRows.map(p=>`<div class="card patient"><div><small>${esc(wardName(p.ward))} · BED ${p.bed}</small><br><strong>${[...roles,'HOD'].includes(role)?`<button type="button" class="patient-name-link" onclick="history('${esc(p.id)}')">${esc(p.name.toUpperCase())}</button>`:esc(p.name.toUpperCase())}</strong> · ${demographics(p)}<br><small>CR ${esc(p.crLast4)}</small><div class="chips">${role==='HOD'?roles.map(r=>roleChip(p.id,r)).join(''):roleChip(p.id,role)}</div></div><div class="patient-actions">${patientEditShortcut(p)}${role!=='HOD'?`<button type="button" class="journey-button" onclick="history('${esc(p.id)}')">${role==='Doctor'?'View journey':'Visit log'}</button>`:''}<button class="${role==='HOD'?'':'primary'}" onclick="${role==='HOD'?'history':'begin'}('${esc(p.id)}')">${role==='HOD'?'View journey':complete(p.id,role)?'Reassess':'Start visit'}</button></div></div>`) .join(''),visibleRows.length)}`}
 function openRegistration(index){
  if(role==='Resident')return;
  if(!profileReady()){afterProfileSave=()=>openRegistration(index);openSettings(true);return}
@@ -975,7 +986,7 @@ async function copyPatientSummary(){
 }
 
 async function copyPlan(){let t=document.querySelector('#copytext');try{await navigator.clipboard.writeText(t.value);document.querySelector('#copied').textContent=' Copied';}catch{t.hidden=false;t.select();document.querySelector('#copied').textContent=' Select and copy the text manually.'}}
-function clearSessionView(){resetPatientSearch();opdClosure=null;editPatientSnapshot=null;const ed=document.querySelector('#patient-edit-dialog');if(ed){if(ed.open)ed.close();ed.querySelector('form').reset();ed.querySelector('.discharge-patient').textContent='';ed.querySelector('#patient-edit-error').textContent='';}analysisOpenKeys.clear();analysisTab='overview';analysisPeriod='today';analysisWard='All wards';analysisChildFilter='all';resetInbox();const pd=document.querySelector('#purge-dialog');if(pd){if(pd.open)pd.close();pd.querySelector('form').reset();pd.querySelector('.discharge-patient').textContent='';delete pd.dataset.admission;}const dd=document.querySelector('#discharge-dialog');if(dd?.open)dd.close();closeStaffProfile();closeStaffAccounts();staffRequest++;staffBusy=false;staffLoaded=false;staffError='';lastRenew=0;presenceVerifiedAt=0;patients=[];archivedPatients=[];records=[];wards=[];beds=[];visit=null;pid=null;registrationBed=null;bedDirectoryWard=null;patientSortMode='all';patientDirectoryTab='active';screen='list';staffList=[];paintStaffAccounts();hodReviewData=null;hodReviewError='';document.querySelector('#tabs').innerHTML='';document.querySelector('#staff-caption').textContent='';paintReview();const d=document.querySelector('#settings-dialog');if(d.open)d.close()}
+function clearSessionView(){patientDirectoryTab='active';resetPatientSearch();opdClosure=null;editPatientSnapshot=null;const ed=document.querySelector('#patient-edit-dialog');if(ed){if(ed.open)ed.close();ed.querySelector('form').reset();ed.querySelector('.discharge-patient').textContent='';ed.querySelector('#patient-edit-error').textContent='';}analysisOpenKeys.clear();analysisTab='overview';analysisPeriod='today';analysisWard='All wards';analysisChildFilter='all';resetInbox();const pd=document.querySelector('#purge-dialog');if(pd){if(pd.open)pd.close();pd.querySelector('form').reset();pd.querySelector('.discharge-patient').textContent='';delete pd.dataset.admission;}const dd=document.querySelector('#discharge-dialog');if(dd?.open)dd.close();closeStaffProfile();closeStaffAccounts();staffRequest++;staffBusy=false;staffLoaded=false;staffError='';lastRenew=0;presenceVerifiedAt=0;patients=[];archivedPatients=[];records=[];wards=[];beds=[];visit=null;pid=null;registrationBed=null;bedDirectoryWard=null;patientSortMode='all';patientDirectoryTab='active';screen='list';staffList=[];paintStaffAccounts();hodReviewData=null;hodReviewError='';document.querySelector('#tabs').innerHTML='';document.querySelector('#staff-caption').textContent='';paintReview();const d=document.querySelector('#settings-dialog');if(d.open)d.close()}
 // A remembered designation is a navigation preference, never authorization.
 const onboardingKey='aashray.staff.role.v1';
 function rememberedRole(){try{const r=localStorage.getItem(onboardingKey);return Object.hasOwn(roleNames,r)?r:null}catch{return null}}
@@ -1000,7 +1011,7 @@ async function submitAuth(e){
  const username=document.querySelector('#login-user').value,pin=document.querySelector('#login-pin').value;
  try{if(signupMode){const r=onboardingRole;if(!Object.hasOwn(roleNames,r))throw Error('Select your role');await api('auth/signup',{username,pin,role:baseRole(r),counsellorScope:onboardingScope(r),name:formatStaffName(document.querySelector('#login-name').value,baseRole(r)),designation:roleNames[r]});rememberRole(r);signupMode=false;showLogin(r==='HOD'?'Registration received. Await administrator approval, then sign in.':'Registration received. Await HOD approval, then sign in.',true);document.querySelector('#login-user').value=username}else{const d=await api('auth/login',{username,pin});await enterAccount(d.account)}}catch(e){err.className=e.message==='Account awaiting approval'?'onboarding-notice':'error';err.textContent=e.message==='Account awaiting approval'?'Your account is awaiting approval. Sign in after approval.':e.message;btn.disabled=false}
 }
-async function enterAccount(a){signedAccount=a;role=a.role;onboardingRole=a.role==='Counsellor'?(a.counsellorScope==='OPD'?'OPDCounsellor':a.counsellorScope==='Ward'?'WardCounsellor':'Counsellor'):a.role;rememberRole(onboardingRole);authReady=true;screen='list';ward='All wards';bedDirectoryWard=null;patientSortMode='all';presenceVerifiedAt=0;document.querySelector('.account-settings').hidden=false;paintReview();paintStaffAccounts();sendPresence();paintInboxBadge();pollInbox();try{if(location.pathname!=='/')history.replaceState(null,'','/')}catch{}try{await load();render();if(role==='HOD'){fetchReview(true);loadStaff()}}catch(e){if(signedAccount){document.querySelector('#app').textContent='Unable to load dashboard: '+e.message;document.querySelector('#app').insertAdjacentHTML('beforeend','<p><button onclick="location.reload()">Retry</button></p>')}}}
+async function enterAccount(a){signedAccount=a;role=a.role;onboardingRole=a.role==='Counsellor'?(a.counsellorScope==='OPD'?'OPDCounsellor':a.counsellorScope==='Ward'?'WardCounsellor':'Counsellor'):a.role;rememberRole(onboardingRole);authReady=true;screen='list';ward='All wards';bedDirectoryWard=null;patientDirectoryTab='active';patientSortMode='all';presenceVerifiedAt=0;document.querySelector('.account-settings').hidden=false;paintReview();paintStaffAccounts();sendPresence();paintInboxBadge();pollInbox();try{if(location.pathname!=='/')history.replaceState(null,'','/')}catch{}try{await load();render();if(role==='HOD'){fetchReview(true);loadStaff()}}catch(e){if(signedAccount){document.querySelector('#app').textContent='Unable to load dashboard: '+e.message;document.querySelector('#app').insertAdjacentHTML('beforeend','<p><button onclick="location.reload()">Retry</button></p>')}}}
 async function logoutStaff(){if(!confirm(visit?'Sign out and leave unfinished visit?':'Sign out of AASHRAY on this device?'))return;try{await api('auth/logout',{});signedAccount=null;clearSessionView();signupMode=false;showLogin()}catch(e){alert(e.message)}}
 function showAccountSettings(){if(!signedAccount)return;if(globalThis.AASHRAY_PREVIEW){const d=document.querySelector('#settings-dialog');d.querySelector('form').innerHTML='<div class="row space"><h2>Demo settings</h2><button type="button" onclick="document.querySelector(\'#settings-dialog\').close()">×</button></div><p class="quiet">Sample data only. Refresh the page to reset all sample entries.</p><button type="button" onclick="if(confirm(\'Reset all sample data?\'))location.reload()">Reset demonstration</button>';if(!d.open)d.showModal();return}const d=document.querySelector('#settings-dialog');d.querySelector('form').innerHTML=`<div class="row space"><h2>My account</h2><button type="button" aria-label="Close settings" onclick="document.querySelector('#settings-dialog').close()">×</button></div><p><strong>${esc(formatStaffName(signedAccount.name))}</strong><br>${esc(signedAccount.username)} · ${esc(signedAccount.designation)}</p><p class="quiet">Stay signed in on this personal device. Access renews automatically with regular use.</p>${signedAccount.role==='Doctor'?`<div class="overview-setting"><strong>Dashboard layout</strong><p class="quiet">Overview uses your existing Doctor access only.</p><button type="button" onclick="setDoctorOverview(${!doctorOverviewEnabled()})">${doctorOverviewEnabled()?'Switch to rounds':'Use clinical overview'}</button></div>`:''}<div class="settings-signout"><button type="button" onclick="logoutStaff()">Sign out</button></div>`;if(!d.open)d.showModal()}
 
@@ -1227,17 +1238,42 @@ function updateReady(){
  return !!signedAccount && screen==='list' && !document.hidden && !document.querySelector('dialog[open]') &&
   !opdClosing && !opdSyncing && !mailSending && !hodReviewBusy && !hodAckBusy;
 }
+function openAppGuide(){
+ const guide=document.querySelector('#guide-dialog');
+ guide.showModal();guide.scrollTop=0;
+ guide.dispatchEvent(new Event('guide-read'));
+}
 function installUpdateNotice(){
  const loaded=Number(document.documentElement.dataset.release);
  const banner=document.querySelector('#app-update'),label=banner.querySelector('strong'),hint=banner.querySelector('small');
- const counter=banner.querySelector('.release-count'),button=banner.querySelector('button');
+ const counter=document.querySelector('#guide-count'),guide=document.querySelector('#guide-dialog');
+ const info=document.querySelector('#guide-button'),toast=document.querySelector('#refresh-hint');
+ const button=banner.querySelector('button');
  let latest=loaded,pulling=null,checking=false,applying=false,actor=null;
+ const readHere=new Set();
+ const readKey=()=>signedAccount?.id?'aashray.guide.read.'+signedAccount.id:null;
+ function seen(key){
+  if(!key||readHere.has(key))return true;
+  try{return Number(localStorage.getItem(key))>=loaded}catch{return false}
+ }
+ guide.addEventListener('guide-read',()=>{
+  const key=readKey();
+  if(key&&Number.isSafeInteger(loaded)){
+   readHere.add(key);
+   try{localStorage.setItem(key,String(Math.max(loaded,Number(localStorage.getItem(key))||0)))}catch{}
+  }
+  paint();
+ });
  function paint(){
   const n=releaseGap(loaded,latest);
+  const count=signedAccount?(n||(!seen(readKey())?1:0)):0;
+  counter.hidden=!count;
+  counter.textContent=count>99?'99+':String(count||'');
+  info.setAttribute('aria-label',count?'Aashray guide · '+count+(n?' updates available':' unread announcement'):'Aashray guide');
+  if(!pulling)toast.hidden=true;
   banner.hidden=!signedAccount||!n;
   if(banner.hidden)return;
-  counter.textContent=String(n);
-  label.textContent=n===1?'Update available':'Updates available';
+  label.textContent=n===1?'1 update available':n+' updates available';
   hint.textContent=screen==='list'?'Pull down from the top to refresh':'Finish your work and return to the patient list';
   button.disabled=screen!=='list'||applying;
  }
@@ -1253,6 +1289,8 @@ function installUpdateNotice(){
   finally{checking=false;paint()}
  }
  async function apply(){
+  if(guide.open&&screen==='list')guide.close();
+  toast.hidden=true;
   if(!updateReady()||applying||!releaseGap(loaded,latest))return;
   applying=true;button.disabled=true;hint.textContent='Checking connection…';
   try{
@@ -1263,7 +1301,7 @@ function installUpdateNotice(){
    if(!releaseGap(loaded,release)){latest=loaded;applying=false;paint();return}
    if(!updateReady()){applying=false;paint();return}
    location.reload();
-  }catch{applying=false;button.disabled=false;hint.textContent='Unable to refresh. Check your connection and retry.'}
+  }catch{applying=false;button.disabled=false;hint.textContent='Unable to refresh. Check your connection and retry.';toast.textContent=hint.textContent;toast.hidden=false;setTimeout(()=>{if(!pulling)toast.hidden=true},4000)}
  }
  button.addEventListener('click',apply);
  document.addEventListener('touchstart',e=>{
@@ -1277,7 +1315,7 @@ function installUpdateNotice(){
   if(e.touches.length!==1||dy<0||Math.abs(t.clientX-pulling.x)>Math.max(12,dy)||window.scrollY>0){pulling=null;paint();return}
   if(e.cancelable)e.preventDefault();
   pulling.ready=dy>=72;
-  hint.textContent=pulling.ready?'Release to refresh':'Keep pulling down…';
+  toast.hidden=false;toast.textContent=pulling.ready?'Release to refresh':'Keep pulling down…';
  },{passive:false});
  document.addEventListener('touchend',()=>{const ready=pulling?.ready;pulling=null;if(ready)apply();else if(!applying)paint()});
  document.addEventListener('touchcancel',()=>{pulling=null;paint()});
