@@ -22,6 +22,7 @@ db.exec(readFileSync(new URL('../migrations/0020_opd_manual_sync.sql',import.met
 db.exec(readFileSync(new URL('../migrations/0021_opd_patient_list.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('../migrations/0022_ward_counsellor_details.sql',import.meta.url),'utf8'));
 db.exec(readFileSync(new URL('../migrations/0023_registration_reviews.sql',import.meta.url),'utf8'));
+db.exec(readFileSync(new URL('../migrations/0024_active_patient_corrections.sql',import.meta.url),'utf8'));
 const DB={prepare(sql){const make=(args=[])=>({bind(...a){return make(a)},async all(){return {results:db.prepare(sql).all(...args)}},async first(){return db.prepare(sql).get(...args)},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}});return make()},async batch(stmts){db.exec('BEGIN');try{let out=[];for(const s of stmts)out.push(await s.run());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
 const env={DB,TEST_LEGACY_API:'1'};async function request(path,body,host='localhost:8787',origin='http://localhost:8787'){return worker.fetch(new Request('http://'+host+'/api/'+path,body?{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}:{}),env)}
 test('scoring boundaries and incomplete items',()=>{assert.equal(painScore('NIPS',{0:1,1:2,2:1,3:1,4:1,5:1},null),7);assert.equal(painScore('FLACC',{0:2,1:2,2:2,3:2,4:2},null),10);assert.equal(painScore('NRS',{},0),0);assert.throws(()=>painScore('FPS-R',{},3));assert.throws(()=>painScore('FLACC',{0:0},null));assert.throws(()=>painScore('NIPS',{0:2,1:2,2:1,3:1,4:1,5:1},null));assert.equal(istDay('2026-12-15T19:00:00Z'),'2026-12-16')});
@@ -352,16 +353,42 @@ test('inpatient corrections and confirmed bed release work for all approved clin
  const regDoc=await call('register',{...fresh,name:'SYNTHETIC DOC',crLast4:'0077',ward:'PHO Ward',bed:beds[2].bed},cookies.doc);
  assert.equal(regDoc.status,201);assert.equal((await call('discharge',{id:(await regDoc.json()).id,crLast4:'0077',confirmedDischarge:true},cookies.doc)).status,200);
  const opd=(await (await call('data',null,cookies.hod)).json()).patients.find(p=>p.ward==='OPD');assert.ok(opd);
- const opc={...patch(opd,{...opd,name:'OPD CHANGE'}),id:opd.id};
- for(const r of ['ward','opd','ot','doc','hod'])assert.equal((await call('patient/edit',opc,cookies[r])).status,403);
- for(const r of ['ward','opd','ot'])assert.equal((await call('discharge',{id:opd.id,crLast4:opd.crLast4,confirmedDischarge:true},cookies[r])).status,403);
+ const fixed={...opd,name:'OPD CHANGE',sex:opd.sex==='M'?'F':'M',months:17,crLast4:'0013'};
+ const opc={...patch(opd,fixed),id:opd.id};
+ assert.equal((await call('patient/edit',opc,cookies.ward)).status,403);
+ const {opdExportRoute}=await import('../src/opd-register.mjs');
+ const token='a'.repeat(64);
+ const exportRoster=body=>opdExportRoute(new Request(base+'/api/reporting/opd',{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token},...(body?{body:JSON.stringify(body)}:{})}),{...henv,AASHRAY_OPD_EXPORT_TOKEN:token},Date.parse('2026-12-22T15:00:00Z'));
+ const fetchRow=async()=>(await (await exportRoster()).json()).rosterRows.find(r=>r.values[9]===opd.id);
+ const receipt=row=>exportRoster({receipts:[],rosterReceipts:[{id:opd.id,digest:row.digest}]});
+ const beforeRow=await fetchRow();assert.ok(beforeRow);
+ assert.equal((await receipt(beforeRow)).status,200);assert.equal(await fetchRow(),undefined);
+ const originalVisits=db.prepare('SELECT * FROM visits WHERE admission_id=? ORDER BY id').all(opd.id);
+ const originalRegister=db.prepare('SELECT r.* FROM opd_register r JOIN visits v ON v.id=r.visit_id WHERE v.admission_id=?').all(opd.id);
+ for(const r of ['ot','doc','hod','opd']){
+  db.exec('SAVEPOINT correct_opd');
+  const result=await call('patient/edit',opc,cookies[r]);assert.equal(result.status,200,await result.clone().text());
+  const current=(await (await call('data',null,cookies[r])).json()).patients.find(p=>p.id===opd.id);
+  for(const key of ['name','sex','months','crLast4','ward','bed'])assert.equal(current[key],fixed[key]);
+  assert.equal((await call('patient/edit',opc,cookies[r])).status,409);
+  assert.equal(db.prepare('SELECT actor FROM patient_detail_corrections WHERE admission_id=?').get(opd.id).actor,actors[r]);
+  assert.deepEqual(db.prepare('SELECT * FROM visits WHERE admission_id=? ORDER BY id').all(opd.id),originalVisits);
+  assert.deepEqual(db.prepare('SELECT r.* FROM opd_register r JOIN visits v ON v.id=r.visit_id WHERE v.admission_id=?').all(opd.id),originalRegister);
+  assert.equal((await receipt(beforeRow)).status,409);
+  const updated=await fetchRow();assert.equal(updated.values[1],fixed.name);
+  if(r==='opd'){
+   db.exec('RELEASE correct_opd');
+   assert.equal((await receipt(updated)).status,200);assert.equal(await fetchRow(),undefined);
+  }else db.exec('ROLLBACK TO correct_opd; RELEASE correct_opd');
+ }
+ for(const r of ['ward','opd','ot'])assert.equal((await call('discharge',{id:opd.id,crLast4:fixed.crLast4,confirmedDischarge:true},cookies[r])).status,403);
  // Retention-authorized HOD purge removes the correction audit as part of the existing purge.
  const purge={id,crLast4:fourth.crLast4,confirmation:'DELETE',authorized:true};
  assert.equal((await call('purge-discharged',purge,cookies.ward)).status,403);
  assert.equal((await call('purge-discharged',purge,cookies.hod)).status,200);
  assert.equal(db.prepare('SELECT COUNT(*) n FROM patient_detail_corrections WHERE admission_id=?').get(id).n,0);
 });
-test('UI exposes correction and release buttons to inpatient care team only',()=>{
+test('UI exposes in-scope corrections without changing discharge privileges',()=>{
  const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),prefix=source.slice(0,source.indexOf("document.querySelector('#inbox-dialog').addEventListener"));
  const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
  const check=(a,p)=>runInNewContext(prefix+';signedAccount=a;[canManageInpatient(p),canDischarge(p),patientEditButton(p),dischargeButton(p)]',{location:{pathname:'/'},localStorage:{getItem:()=>null},a,p});
@@ -373,6 +400,8 @@ test('UI exposes correction and release buttons to inpatient care team only',()=
  for(const a of [{role:'Counsellor',counsellorScope:'OPD'},{role:'Resident'}]){const x=check(a,p);assert.equal(x[0],false);assert.equal(x[1],false)}
  assert.equal(check({role:'Doctor'},{...p,ward:'OPD'})[0],false);
  assert.equal(check({role:'OT'},{...p,ward:'OPD'})[1],false);
+ for(const a of [{role:'Doctor'},{role:'OT'},{role:'HOD'},{role:'Counsellor',counsellorScope:'OPD'}])assert.match(check(a,{...p,ward:'OPD'})[2],/Edit patient details/);
+ for(const a of [{role:'Resident'},{role:'Counsellor',counsellorScope:'Ward'}])assert.equal(check(a,{...p,ward:'OPD'})[2],'');
  assert.equal(check({role:'HOD'},{...p,dischargedAt:'2026-12-18T00:00:00Z'})[0],false);
  assert.match(html,/id="edit-same-patient" type="checkbox" required/);assert.match(html,/id="discharge-confirmed" type="checkbox"/);
 });
@@ -614,11 +643,12 @@ test('search limits archive visibility, opens the chosen admission and clears re
  assert.doesNotMatch(results.innerHTML,/PAST RECORD|<ONE>/);assert.match(results.innerHTML,/&lt;ONE&gt;/);
  assert.equal(status.textContent,'2 matches');
  runInNewContext("signedAccount.role='Doctor';updatePatientSearch()",context);
- assert.match(results.innerHTML,/PAST RECORD/);assert.equal((results.innerHTML.match(/Edit name \/ CR/g)||[]).length,2);
+ assert.match(results.innerHTML,/PAST RECORD/);assert.equal((results.innerHTML.match(/Edit details/g)||[]).length,2);
  runInNewContext("editFromList('b')",context);
  assert.equal(edit.open,true);assert.equal(fields['#edit-name'].value,'TEST TWO');assert.equal(fields['#edit-new-cr'].value,'0021');
  assert.equal(runInNewContext("editPatientSnapshot.id",context),'b');
- assert.equal(runInNewContext("patientEditShortcut({...a,ward:'OPD'})",context),'');
+ assert.match(runInNewContext("patientEditShortcut({...a,ward:'OPD'})",context),/Edit details/);
+ assert.equal(fields['#edit-age-years'].value,2);assert.equal(fields['#edit-age-months'].value,1);assert.equal(fields['#edit-sex'].value,'F');
  runInNewContext('resetPatientSearch()',context);assert.equal(input.value,'');assert.equal(results.innerHTML,'');
 });
 

@@ -17,7 +17,7 @@ export async function correctPatientDetails(env,account,b,now=Date.now()){
  if(!name||!digits(cr)||!age(months)||!['M','F'].includes(sex))return reply({error:'Enter valid name, CR, age and sex'},400);
  const p=await fetchActive(env,b.id);
  if(!p)return reply({error:'Patient is no longer active. Refresh the list.'},409);
- if(p.ward==='OPD'||!wardAllowed(account,p.ward))return reply({error:'This correction is available only for your assigned inpatient wards'},403);
+ if(!wardAllowed(account,p.ward))return reply({error:'Patient is outside your assigned counselling area'},403);
  if(b.confirmCr!==p.crLast4)return reply({error:'Current CR does not match'},409);
  if(p.name!==before.name||p.crLast4!==before.crLast4||p.months!==before.months||p.sex!==before.sex)return reply({error:'Patient details changed. Reopen the record before correcting it.'},409);
  if(name===p.name&&cr===p.crLast4&&months===p.months&&sex===p.sex)return reply({error:'No patient details changed'},400);
