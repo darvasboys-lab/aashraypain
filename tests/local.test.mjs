@@ -736,3 +736,48 @@ test('Patients opens first for every role and Beds alone renders the directory a
   assert.equal(beds.includes('opd-sync-actions'),user!=='Resident');
  }
 });
+
+test('multi-recipient messages are private, atomic, retry-safe and compatible with one recipient',async()=>{
+ const {messageRoute}=await import('../src/messages.mjs');
+ const [sender,a,b,other]=db.prepare("SELECT id,status FROM staff_accounts WHERE status='approved' AND removed_at IS NULL AND resident_status IS NULL LIMIT 4").all();
+ const call=(actor,path,body)=>messageRoute(env,'messages/'+path,body,actor,async()=>true);
+ const group={recipientIds:[a.id,b.id,a.id],body:'Synthetic team update',requestId:crypto.randomUUID()};
+ const send=payload=>call(sender,'send',payload);
+ const list=async(user,box='inbox')=>(await (await call(user,'list',{box})).json()).messages;
+ const first=await send(group);assert.equal(first.status,201);assert.equal((await first.json()).count,2);
+ assert.equal((await send({...group,recipientIds:[b.id,a.id]})).status,200);
+ assert.equal((await send({...group,recipientIds:[a.id]})).status,409);
+ assert.equal((await send({...group,body:'Changed text'})).status,409);
+ assert.equal((await list(sender,'sent')).length,2);
+ const aa=await list(a),bb=await list(b);
+ assert.equal(aa.length,1);assert.equal(bb.length,1);assert.notEqual(aa[0].id,bb[0].id);
+ assert.equal(JSON.stringify(aa).includes(b.id),false);assert.deepEqual(await list(other),[]);
+ assert.equal((await call(a,'read',{id:bb[0].id})).status,404);
+ assert.equal((await call(a,'read',{id:aa[0].id})).status,200);
+ assert.equal((await list(b))[0].readAt,null);
+ for(const [ids,status] of [[[],400],[[a.id,sender.id],400],[[a.id,'unavailable'],409]]){
+  assert.equal((await send({...group,recipientIds:ids,requestId:crypto.randomUUID()})).status,status);
+ }
+ assert.equal((await list(a)).length,1);
+ const single={recipientId:a.id,body:'Single test',requestId:crypto.randomUUID()};
+ assert.equal((await send(single)).status,201);assert.equal((await send(single)).status,200);
+ assert.equal((await list(a)).length,2);
+});
+
+test('compose keeps multiple choices across staff refresh and removes unavailable choices',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const prefix=src.slice(0,src.indexOf("document.querySelector('#inbox-dialog').addEventListener"));
+ const btn={},count={},clear={},list={scrollTop:42},error={},form={};
+ const nodes={'#message-recipients':list,'#inbox-compose':form,'#inbox-compose button[type=submit]':btn,'#recipient-count':count,'#clear-recipients':clear,'#inbox-error':error};
+ const ctx={location:{pathname:'/'},localStorage:{getItem:()=>null},document:{querySelector:q=>nodes[q]}};
+ const run=s=>runInNewContext(s,ctx);
+ run(prefix+`;mailbox='compose';mailContacts=[{id:'a',name:'DEMO A',role:'Doctor'},{id:'b',name:'DEMO B',role:'OT'}];paintMessageRecipients()`);
+ assert.equal(btn.disabled,true);assert.match(list.innerHTML,/type="checkbox"/);
+ run("chooseMessageRecipient('a',true);chooseMessageRecipient('b',true);mailContacts.reverse();paintMessageRecipients()");
+ assert.equal(btn.textContent,'Send to 2 people');assert.equal(count.textContent,'2 selected');
+ assert.equal((list.innerHTML.match(/ checked/g)||[]).length,2);assert.equal(list.scrollTop,42);
+ run("chooseMessageRecipient('b',false)");assert.equal(count.textContent,'1 selected');
+ run("chooseMessageRecipient('b',true);mailContacts.pop();paintMessageRecipients()");
+ assert.equal(count.textContent,'1 selected');assert.match(error.textContent,/no longer available/);
+ run('clearRecipients()');assert.equal(btn.disabled,true);assert.equal(count.textContent,'0 selected');
+});

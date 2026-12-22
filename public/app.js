@@ -1109,7 +1109,7 @@ async function loadStaff(force=false){
 async function staffAction(accountId,status){if(signedAccount?.role!=='HOD')return;const s=staffList.find(x=>x.id===accountId);if(!s||s.status==='removed')return;const prompt=status==='removed'?'Remove '+s.name+'? Their access will end immediately. Past assessments and audit history will be preserved. This cannot be undone from the app.':(status==='approved'?'Approve ':'Revoke ')+s.name+'?';if(!confirm(prompt))return;try{await api('auth/staff-action',{id:s.id,status});await loadStaff(true)}catch(e){alert(e.message)}}
 
 // Private staff inbox: state is held in memory and cleared at sign-out.
-let mailbox='inbox',mailUnread=0,mailPollBusy=false,mailEpoch=0,mailViewRequest=0,mailContacts=[],mailItems=[],mailOffset=0,mailMore=false,mailSending=false,mailDraft=null,mailRecipient='',mailContactRequest=0,mailPresenceKnown=false;
+let mailbox='inbox',mailUnread=0,mailPollBusy=false,mailEpoch=0,mailViewRequest=0,mailContacts=[],mailItems=[],mailOffset=0,mailMore=false,mailSending=false,mailDraft=null,mailRecipients=new Set(),mailContactRequest=0,mailPresenceKnown=false;
 function inboxEnabled(){return !!signedAccount&&signedAccount.role!=='Resident'&&!globalThis.AASHRAY_PREVIEW}
 function paintInboxBadge(){
  const b=document.querySelector('#inbox-button'),n=document.querySelector('#inbox-count');if(!b||!n)return;
@@ -1117,9 +1117,9 @@ function paintInboxBadge(){
  b.setAttribute('aria-label',mailUnread?'Inbox, '+mailUnread+' unread messages':'Inbox');b.title=mailUnread?'Inbox · '+mailUnread+' unread':'Inbox';
 }
 function resetInbox(){
- mailEpoch++;mailViewRequest++;mailContactRequest++;mailRecipient='';mailPresenceKnown=false;mailPollBusy=false;mailSending=false;mailUnread=0;mailContacts=[];mailItems=[];mailOffset=0;mailMore=false;mailDraft=null;mailbox='inbox';
+ mailEpoch++;mailViewRequest++;mailContactRequest++;mailRecipients=new Set();mailPresenceKnown=false;mailPollBusy=false;mailSending=false;mailUnread=0;mailContacts=[];mailItems=[];mailOffset=0;mailMore=false;mailDraft=null;mailbox='inbox';
  const d=document.querySelector('#inbox-dialog');if(d?.open)d.close();
- const form=document.querySelector('#inbox-compose');if(form){form.reset();form.hidden=true;form.querySelector('#message-recipient-field').disabled=false;form.querySelector('button[type=submit]').disabled=false;const list=document.querySelector('#message-recipients');if(list)list.textContent=''}
+ const form=document.querySelector('#inbox-compose');if(form){form.reset();form.querySelector('#message-body').readOnly=false;form.hidden=true;form.querySelector('#message-recipient-field').disabled=false;form.querySelector('button[type=submit]').disabled=false;const list=document.querySelector('#message-recipients');if(list)list.textContent=''}
  for(const id of ['inbox-content','inbox-error','inbox-online-count']){const el=document.getElementById(id);if(el)el.textContent=''}
  paintInboxBadge();
 }
@@ -1177,16 +1177,32 @@ function paintMessageRecipients(){
  const list=document.querySelector('#message-recipients'),form=document.querySelector('#inbox-compose');
  if(!list||!form||mailbox!=='compose')return;
  const focused=document.activeElement?.matches('#message-recipients input')?document.activeElement.value:null;
- if(!mailContacts.some(p=>p.id===mailRecipient))mailRecipient='';
- list.innerHTML=mailContacts.length?mailContacts.slice().sort(developerLast).map(p=>'<label class="message-contact"><input type="radio" name="message-recipient" value="'+esc(p.id)+'" '+(p.id===mailRecipient?'checked':'')+' onchange="chooseMessageRecipient(this.value)"><span class="message-contact-detail"><strong>'+esc(developerDisplayName(p,formatStaffName(p.name,p.role)))+(isDeveloperAccount(p)?' <span class="staff-developer-label">(Developer)</span>':'')+(mailPresenceKnown&&p.online===true?' <span class="staff-presence online" role="img" aria-label="Online" title="Recent app activity"></span>':'')+'</strong><small>'+esc(staffRoleLabel(p))+'</small></span></label>').join(''):'<p class="quiet">No other approved staff accounts are available.</p>';
- form.querySelector('button[type=submit]').disabled=mailSending||!mailRecipient;
+ const scroll=list.scrollTop;
+ const unavailable=[...mailRecipients].filter(id=>!mailContacts.some(p=>p.id===id));
+ if(unavailable.length){
+  unavailable.forEach(id=>mailRecipients.delete(id));
+  inboxError('A selected person is no longer available. Check the remaining recipients before sending.');
+ }
+ list.innerHTML=mailContacts.length?mailContacts.slice().sort(developerLast).map(p=>'<label class="message-contact"><input type="checkbox" name="message-recipient" value="'+esc(p.id)+'" '+(mailRecipients.has(p.id)?'checked':'')+' onchange="chooseMessageRecipient(this.value,this.checked)"><span class="message-contact-detail"><strong>'+esc(developerDisplayName(p,formatStaffName(p.name,p.role)))+(isDeveloperAccount(p)?' <span class="staff-developer-label">(Developer)</span>':'')+(mailPresenceKnown&&p.online===true?' <span class="staff-presence online" role="img" aria-label="Online" title="Recent app activity"></span>':'')+'</strong><small>'+esc(staffRoleLabel(p))+'</small></span></label>').join(''):'<p class="quiet">No other approved staff accounts are available.</p>';
+ list.scrollTop=scroll;paintRecipientCount();
  if(focused)Array.from(list.querySelectorAll('input')).find(el=>el.value===focused)?.focus({preventScroll:true});
 }
-function chooseMessageRecipient(id){
+function paintRecipientCount(){
+ const count=mailRecipients.size,btn=document.querySelector('#inbox-compose button[type=submit]');
+ document.querySelector('#recipient-count').textContent=count+' selected';
+ document.querySelector('#clear-recipients').disabled=!count||mailSending;
+ btn.disabled=mailSending||!count;
+ btn.textContent=mailSending?'Sending…':count>1?'Send to '+count+' people':'Send message';
+}
+function clearRecipients(){
+ if(mailSending)return;
+ mailRecipients.clear();
+ paintMessageRecipients();inboxError();
+}
+function chooseMessageRecipient(id,checked){
  if(mailSending||!mailContacts.some(p=>p.id===id))return;
- mailRecipient=id;
- document.querySelector('#inbox-compose button[type=submit]').disabled=false;
- inboxError();
+ if(checked)mailRecipients.add(id);else mailRecipients.delete(id);
+ paintRecipientCount();inboxError();
 }
 function applyMessageContacts(data){
  const wasKnown=mailPresenceKnown,old=JSON.stringify(mailContacts);
@@ -1204,11 +1220,11 @@ async function composeMessage(to=''){
  if(!inboxEnabled()||mailSending)return;
  mailbox='compose';mailContactRequest++;const epoch=mailEpoch,request=++mailViewRequest;paintMailboxTabs();inboxError();
  const form=document.querySelector('#inbox-compose');
- form.reset();form.querySelector('#message-recipient-field').disabled=false;mailDraft=null;mailRecipient='';mailContacts=[];form.hidden=true;document.querySelector('#inbox-content').textContent='Loading staff…';
+ form.reset();form.querySelector('#message-recipient-field').disabled=false;mailDraft=null;mailRecipients=new Set();mailContacts=[];form.hidden=true;document.querySelector('#inbox-content').textContent='Loading staff…';
  try{const d=await api('auth/messages/contacts',{});if(epoch!==mailEpoch||request!==mailViewRequest||mailbox!=='compose'||!document.querySelector('#inbox-dialog').open)return;
   mailContacts=Array.isArray(d.contacts)?d.contacts:[];paintMessagePresence(d);
   document.querySelector('#inbox-content').textContent='';form.hidden=false;
-  if(to&&mailContacts.some(p=>p.id===to))mailRecipient=to;
+  if(to&&mailContacts.some(p=>p.id===to))mailRecipients.add(to);
   else if(to)inboxError('This sender is no longer available for replies.');
   paintMessageRecipients();
  }catch(e){if(epoch===mailEpoch&&request===mailViewRequest){document.querySelector('#inbox-content').textContent='';paintMessagePresence();inboxError(e.message)}}
@@ -1221,13 +1237,13 @@ async function replyMessage(id){
 }
 async function sendMessage(event){
  event.preventDefault();if(!inboxEnabled()||mailbox!=='compose'||mailSending)return;
- const form=event.currentTarget,to=mailRecipient,body=document.querySelector('#message-body').value.trim(),btn=form.querySelector('button[type=submit]');
- if(!mailContacts.some(p=>p.id===to)||!body||body.length>1500){inboxError('Choose an approved recipient and enter a message.');return}
+ const form=event.currentTarget,recipients=[...mailRecipients].sort(),to=JSON.stringify(recipients),body=document.querySelector('#message-body').value.trim();
+ if(!recipients.length||recipients.some(id=>!mailContacts.some(p=>p.id===id))||!body||body.length>1500){inboxError('Choose an approved recipient and enter a message.');return}
  if(!mailDraft||mailDraft.to!==to||mailDraft.body!==body)mailDraft={to,body,id:crypto.randomUUID()};
- const epoch=mailEpoch;mailSending=true;btn.disabled=true;form.querySelector('#message-recipient-field').disabled=true;inboxError();
- try{await api('auth/messages/send',{recipientId:to,body,requestId:mailDraft.id});if(epoch!==mailEpoch)return;mailDraft=null;form.reset();mailSending=false;btn.disabled=false;await selectMailbox('sent');pollInbox()}
+ const epoch=mailEpoch;mailSending=true;paintRecipientCount();form.querySelector('#message-body').readOnly=true;form.querySelector('#message-recipient-field').disabled=true;inboxError();
+ try{await api('auth/messages/send',{...(recipients.length===1?{recipientId:recipients[0]}:{recipientIds:recipients}),body,requestId:mailDraft.id});if(epoch!==mailEpoch)return;mailDraft=null;mailRecipients.clear();form.reset();mailSending=false;await selectMailbox('sent');pollInbox()}
  catch(e){if(epoch===mailEpoch)inboxError(e.message)}
- finally{if(epoch===mailEpoch){mailSending=false;form.querySelector('#message-recipient-field').disabled=false;btn.disabled=!mailRecipient}}
+ finally{if(epoch===mailEpoch){mailSending=false;form.querySelector('#message-recipient-field').disabled=false;form.querySelector('#message-body').readOnly=false;paintRecipientCount()}}
 }
 
 // The loaded page keeps its release number even when a newer Worker goes live.

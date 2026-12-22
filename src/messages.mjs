@@ -12,7 +12,7 @@ export async function messageRoute(env,path,b,account,rateLimit,presenceWindowMs
  if(path==='messages/contacts'){
   // Same two-minute verified-session window as the staff dashboard. Only expose a boolean, never session identifiers or timestamps.
   const now=Date.now();
-  const rows=await db.prepare("SELECT a.id,a.name,a.role,a.designation,a.counsellor_scope AS counsellorScope,CASE WHEN a.username='amansi' AND a.role='Doctor' THEN 1 ELSE 0 END AS developer,CASE WHEN EXISTS(SELECT 1 FROM staff_sessions s WHERE s.account_id=a.id AND s.expires_at>? AND s.last_seen_at>? AND s.last_seen_at<=?) THEN 1 ELSE 0 END AS online FROM staff_accounts a WHERE a.status='approved' AND a.removed_at IS NULL ORDER BY a.name,a.id").bind(now,now-presenceWindowMs,now).all();
+  const rows=await db.prepare("SELECT a.id,a.name,a.role,a.designation,a.counsellor_scope AS counsellorScope,CASE WHEN a.username='amansi' AND a.role='Doctor' THEN 1 ELSE 0 END AS developer,CASE WHEN EXISTS(SELECT 1 FROM staff_sessions s WHERE s.account_id=a.id AND s.expires_at>? AND s.last_seen_at>? AND s.last_seen_at<=?) THEN 1 ELSE 0 END AS online FROM staff_accounts a WHERE a.status='approved' AND a.removed_at IS NULL AND a.resident_status IS NULL ORDER BY a.name,a.id").bind(now,now-presenceWindowMs,now).all();
   return response({contacts:rows.results.filter(r=>r.id!==actor).map(r=>({...r,developer:r.developer===1,online:r.online===1})),onlineCount:rows.results.filter(r=>r.online===1).length,selfOnline:rows.results.some(r=>r.id===actor&&r.online===1)});
  }
  if(path==='messages/list'){
@@ -30,18 +30,38 @@ export async function messageRoute(env,path,b,account,rateLimit,presenceWindowMs
   return out.meta.changes?response({ok:true}):response({error:'Message not found'},404);
  }
  if(path==='messages/send'){
-  const to=b.recipientId,nonce=b.requestId,body=typeof b.body==='string'?b.body.trim():'';
-  if(!validId(to)||to===actor||typeof nonce!=='string'||! /^[a-f0-9-]{36}$/i.test(nonce)||!body||body.length>1500)return response({error:'Select a staff member and enter a message (up to 1500 characters)'},400);
-  const previous=()=>db.prepare("SELECT id,recipient_id,body FROM staff_messages WHERE sender_id=? AND request_id=?").bind(actor,nonce).first();
+  const nonce=b.requestId,body=typeof b.body==='string'?b.body.trim():'';
+  const requested=b.recipientIds===undefined?[b.recipientId]:b.recipientIds;
+  if(!Array.isArray(requested)||!requested.length||requested.some(id=>!validId(id)||id===actor)||
+    (b.recipientIds!==undefined&&b.recipientId!==undefined)||typeof nonce!=='string'||!/^[a-f0-9-]{36}$/i.test(nonce)||!body||body.length>1500)
+   return response({error:'Choose approved recipients and enter a message (up to 1500 characters)'},400);
+  const recipients=[...new Set(requested)].sort();
+  // Preserve legacy single-recipient request IDs. Retries must match the entire recipient set.
+  const previous=async()=>{
+   const {results}=await db.prepare('SELECT id,recipient_id,body FROM staff_messages WHERE sender_id=? AND (request_id=? OR request_id GLOB ?) ORDER BY recipient_id').bind(actor,nonce,nonce+'.*').all();
+   if(!results.length)return null;
+   return results.length===recipients.length&&results.every((r,i)=>r.recipient_id===recipients[i]&&r.body===body)
+    ?response({ok:true,id:results[0].id,count:results.length}):response({error:'Message request already used'},409);
+  };
   const existing=await previous();
-  if(existing)return existing.recipient_id===to&&existing.body===body?response({ok:true,id:existing.id}):response({error:'Message request already used'},409);
+  if(existing)return existing;
   if(!await rateLimit())return response({error:'Too many messages. Try again in a minute.'},429);
-  const id=crypto.randomUUID(),now=new Date().toISOString();
-  const result=await db.prepare("INSERT INTO staff_messages(id,sender_id,recipient_id,request_id,body,sent_at) SELECT ?,a.id,r.id,?,?,? FROM staff_accounts a,staff_accounts r WHERE a.id=? AND r.id=? AND a.status='approved' AND r.status='approved' AND a.removed_at IS NULL AND r.removed_at IS NULL ON CONFLICT(sender_id,request_id) DO NOTHING").bind(id,nonce,body,now,actor,to).run();
-  if(result.meta.changes)return response({ok:true,id},201);
-  const retry=await previous();
-  if(retry&&retry.recipient_id===to&&retry.body===body)return response({ok:true,id:retry.id});
-  return response({error:'Recipient is no longer available or message could not be sent'},409);
+  const copies=recipients.map((recipient,i)=>[crypto.randomUUID(),recipient,i?nonce+'.'+i:nonce]);
+  // A single statement checks every account and inserts all private copies or none.
+  const result=await db.prepare(`WITH eligible AS MATERIALIZED (
+    SELECT j.value->>0 AS id,r.id AS recipient,j.value->>2 AS request
+    FROM json_each(?) j JOIN staff_accounts r ON r.id=(j.value->>1)
+    WHERE r.status='approved' AND r.removed_at IS NULL AND r.resident_status IS NULL
+   )
+   INSERT INTO staff_messages(id,sender_id,recipient_id,request_id,body,sent_at)
+   SELECT e.id,a.id,e.recipient,e.request,?,? FROM eligible e CROSS JOIN staff_accounts a
+   WHERE a.id=? AND a.status='approved' AND a.removed_at IS NULL AND a.resident_status IS NULL
+   AND (SELECT COUNT(*) FROM eligible)=?
+   AND NOT EXISTS (SELECT 1 FROM staff_messages WHERE sender_id=a.id AND request_id=?)`)
+   .bind(JSON.stringify(copies),body,new Date().toISOString(),actor,copies.length,nonce).run();
+  if(result.meta.changes===copies.length)return response({ok:true,id:copies[0][0],count:copies.length},201);
+  return await previous()||response({error:'A recipient is unavailable. No copies sent. Review the recipients and try again.'},409);
+
  }
  return response({error:'Not found'},404);
 }
