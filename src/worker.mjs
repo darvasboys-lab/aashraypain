@@ -11,7 +11,14 @@ import {getAccount,authRoute,wardAllowed} from './auth.mjs';
 const release=typeof AASHRAY_RELEASE==='number'?AASHRAY_RELEASE:1;
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const json=(obj,status=200)=>Response.json(obj,{status,headers});
-const canManageOpd=a=>['Doctor','HOD'].includes(a?.role)||(a?.role==='Counsellor'&&a.counsellorScope==='OPD');
+const canManageOpd=a=>['Doctor','HOD','Counsellor','OT'].includes(a?.role);
+async function opdPanelFor(env,account){
+ if(!canManageOpd(account))return null;
+ const status=await opdStatus(env);
+ if(wardAllowed(account,'OPD'))return status;
+ const {blockers,...summary}=status;
+ return {...summary,summaryOnly:true};
+}
 const clean=(v,n)=>{if(typeof v!=='string'||v.length>n)throw Error('Invalid text');return v.trim()};
 export default {async scheduled(event,env){
  await dailySheets(event,env);
@@ -67,7 +74,7 @@ export default {async scheduled(event,env){
   const archivedPatients=!legacy&&['Doctor','HOD'].includes(account.role)?(await env.DB.prepare("SELECT a.id,p.name,p.months,p.sex,p.cr_last4 AS crLast4,a.ward,a.bed,a.admitted_at AS admittedAt,a.discharged_at AS dischargedAt FROM admissions a JOIN patients p ON p.id=a.patient_id WHERE a.discharged_at IS NOT NULL ORDER BY a.discharged_at DESC,a.id").all()).results:[];
   const scopedPatients=patients.results.filter(p=>wardAllowed(account,p.ward)).map(p=>account?.role==='Resident'?{id:p.id,name:p.name,ward:p.ward,bed:p.bed,months:p.months,sex:p.sex}:p);
   const allowedIds=new Set([...scopedPatients,...archivedPatients].map(p=>p.id));
-  return json({patients:scopedPatients,archivedPatients,records:visible.filter(r=>allowedIds.has(r.id)),wards:wards.results.filter(v=>wardAllowed(account,v.name)),beds:beds.results.filter(v=>wardAllowed(account,v.ward)),day:istDay(Date.now()),opdClosure:canManageOpd(account)?await opdStatus(env):null});
+  return json({patients:scopedPatients,archivedPatients,records:visible.filter(r=>allowedIds.has(r.id)),wards:wards.results.filter(v=>wardAllowed(account,v.name)),beds:beds.results.filter(v=>wardAllowed(account,v.ward)),day:istDay(Date.now()),opdClosure:await opdPanelFor(env,account)});
  }
  if(req.method!=='POST')return json({error:'Not found'},404);
  const raw=await req.text();if(raw.length>16000)return json({error:'Request too large'},413);const b=JSON.parse(raw);
@@ -98,11 +105,11 @@ export default {async scheduled(event,env){
   return json({day,seconds:REVIEW_SECONDS,count:REVIEW_COUNT,alerts:alerts.map(g=>({...g,acknowledgedAt:ack.get(g.patternKey)||null}))});
  }
  if(url.pathname==='/api/opd/request-sync'){
-  if(!canManageOpd(account))return json({error:'OPD Counsellor, Doctor or HOD required'},403);
+  if(!canManageOpd(account))return json({error:'Approved clinical staff only'},403);
   return await requestOpdSync(env,account.id);
  }
  if(url.pathname==='/api/opd/close'){
-  if(!canManageOpd(account))return json({error:'OPD Counsellor, Doctor or HOD required'},403);
+  if(!canManageOpd(account))return json({error:'Approved clinical staff only'},403);
   if(b.confirmation!=='CLOSE OPD')return json({error:'Confirm OPD closure'},400);
   return closeOpd(env,account.id,b.expected);
  }

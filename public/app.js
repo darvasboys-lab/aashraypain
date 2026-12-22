@@ -184,9 +184,10 @@ function wardOccupancyPercent(n,total){return Number.isFinite(n)&&Number.isFinit
 let opdAdding=false;
 function canManageOpd(){
  const a=signedAccount;
- return ['Doctor','HOD'].includes(a?.role)||(a?.role==='Counsellor'&&a.counsellorScope==='OPD');
+ return ['Doctor','HOD','Counsellor','OT'].includes(a?.role);
 }
 function opdBlockers(status){
+ if(status.summaryOnly&&status.total>status.ready)return '<small>Ask the OPD team to review pending slots.</small>';
  if(!status.blockers?.length)return '';
  const active=new Map(patients.filter(p=>p.ward==='OPD').map(p=>[p.id,p]));
  const rows=status.blockers.map(({id,reason})=>{
@@ -205,7 +206,7 @@ function opdClosePanel(){
  const syncLabel=opdSyncing?'Requesting…':queued?'Sync queued…':verified?(fullyReady?'✓ Synced':'✓ Names synced'):'Sync now';
  const syncStatus=queued?'Manual sync queued. Waiting for Sheets verification.':manualSync?.state==='expired'&&!fullyReady?'Manual sync not verified. Retry or check Apps Script executions.':manualSync?.state==='completed'?'Last manual sync verified · '+summaryDay(manualSync.completedAt)+' '+datefmt(manualSync.completedAt):'';
  const closeNote=can?'All OPD records verified. Ready to close.':verified&&!fullyReady?'Names saved. Closure still requires verified counselling details and no unfinished visits.':'';
- return '<div class="formrow opd-close-panel"><small>'+(!enabled?'OPD register sync not enabled':namesSynced+'/'+total+' patient names synced · '+ready+'/'+total+' ready to close')+'</small><div class="opd-sync-actions"><button type="button"'+(verified?' class="opd-sync-verified" title="Names verified in Google Sheets. Tap to check again."':'')+' onclick="requestManualOpdSync()"'+(enabled&&!busy?'':' disabled')+'>'+syncLabel+'</button><button type="button" class="primary" onclick="closeOpdToday()"'+(can?'':' disabled')+'>Close OPD for Today</button></div>'+(closeNote?'<small class="opd-close-note'+(can?' opd-close-ready':'')+'" role="status">'+esc(closeNote)+'</small>':'')+(syncStatus?'<small role="status">'+esc(syncStatus)+'</small>':'')+opdBlockers(opdClosure)+'</div>';
+ return '<div class="formrow opd-close-panel"><strong>OPD</strong><small>'+(!enabled?'OPD register sync not enabled':namesSynced+'/'+total+' patient names synced · '+ready+'/'+total+' ready to close')+'</small><div class="opd-sync-actions"><button type="button"'+(verified?' class="opd-sync-verified" title="Names verified in Google Sheets. Tap to check again."':'')+' onclick="requestManualOpdSync()"'+(enabled&&!busy?'':' disabled')+'>'+syncLabel+'</button><button type="button" class="primary" onclick="closeOpdToday()"'+(can?'':' disabled')+'>Close OPD for Today</button></div>'+(closeNote?'<small class="opd-close-note'+(can?' opd-close-ready':'')+'" role="status">'+esc(closeNote)+'</small>':'')+(syncStatus?'<small role="status">'+esc(syncStatus)+'</small>':'')+opdBlockers(opdClosure)+'</div>';
 }
 async function requestManualOpdSync(){
  const actor=signedAccount?.id;
@@ -224,7 +225,7 @@ async function closeOpdToday(){
  if(opdClosing||opdSyncing||!status?.enabled||status.manualSync?.state==='pending'||!status.total||status.total!==status.ready||status.namesSynced!==status.total||!canManageOpd())return;
  if(!confirm('Close all '+status.total+' active OPD records, including '+(status.earlier??0)+' from earlier days? This frees their slots and preserves assessment history.'))return;
  opdClosing=true;render();
- try{const out=await api('opd/close',{expected:status.total,confirmation:'CLOSE OPD'});if(signedAccount?.id!==actor)return;await load();if(signedAccount?.id===actor){bedDirectoryWard='OPD';screen='list';render();alert(out.closed+' OPD records closed. History preserved.')}}catch(e){if(signedAccount?.id===actor){alert(e.message);try{await load()}catch{}}}finally{opdClosing=false;if(signedAccount?.id===actor&&screen==='list')render()}
+ try{const out=await api('opd/close',{expected:status.total,confirmation:'CLOSE OPD'});if(signedAccount?.id!==actor)return;await load();if(signedAccount?.id===actor){if(wards.some(w=>w.name==='OPD'))bedDirectoryWard='OPD';screen='list';render();alert(out.closed+' OPD records closed. History preserved.')}}catch(e){if(signedAccount?.id===actor){alert(e.message);try{await load()}catch{}}}finally{opdClosing=false;if(signedAccount?.id===actor&&screen==='list')render()}
 }
 function counsellorRegisterFields(p){
  if(role!=='Counsellor'||globalThis.AASHRAY_PREVIEW)return '';
@@ -252,7 +253,7 @@ async function addOpdSlot(){
 }
 function renderBedMap(){
  const opdOnly=wards.length===1&&wards[0].name==='OPD';
- const showOpdTools=opdOnly||(signedAccount?.role==='Counsellor'&&signedAccount.counsellorScope==='OPD');
+ const showOpdTools=canManageOpd();
  const inpatientBeds=opdOnly?beds:beds.filter(b=>b.ward!=='OPD');
  const total=inpatientBeds.length;
  const occupied=inpatientBeds.filter(b=>patients.some(p=>p.ward===b.ward&&p.bed===b.bed)).length;
@@ -328,10 +329,97 @@ function renderResidentDashboard(el){
  const visible=selectSortedPatients(ps,patientSortMode);
  el.innerHTML=`<div class="dashboard-heading"><div class="dashboard-title"><h2>Resident dashboard</h2><small>${esc(summaryDay(demoDay))} · Read-only</small></div><div class="dashboard-ward-filter"><select aria-label="Ward" onchange="ward=this.value;render()">${[{name:'All wards',display_name:'All wards'},...wards].map(w=>`<option value="${esc(w.name)}" ${ward===w.name?'selected':''}>${esc(w.display_name)}</option>`).join('')}</select></div></div><section class="card doctor-overview" aria-label="Pain overview"><div class="row space"><strong>Pain overview</strong><small>Viewing only</small></div><div class="doctor-overview-stats">${[['Active patients',ps.length],['Pain today',painful],['Assessed today',done],['Doctor pending',ps.length-done]].map(([l,n])=>'<div><small>'+l+'</small><strong>'+n+'</strong></div>').join('')}</div>${progressLine('Doctor assessments',done,ps.length)}<p class="quiet">Latest documented pain status, not a real-time bedside assessment.</p></section>${renderBedMap()}${renderPatientDirectory(ps,visible.map(p=>`<div class="card patient resident-patient"><div><small>${esc(wardName(p.ward))} · BED ${esc(p.bed)}</small><br><strong><button type="button" class="patient-name-link" onclick="history('${esc(p.id)}')">${esc(p.name.toUpperCase())}</button></strong> · ${esc(demographics(p))}<div class="chips">${residentPainBadge(p)}</div></div><div class="patient-actions"><button type="button" class="journey-button" onclick="history('${esc(p.id)}')">View pain history</button></div></div>`).join(''),visible.length)}`;
 }
+// Calendar days use IST. Keep each instrument separate and never fill a missing score with zero.
+function trendDay(value){
+ if(!value)return '';
+ const ms=Date.parse(value);
+ return Number.isFinite(ms)?new Date(ms+19800000).toISOString().slice(0,10):'';
+}
+function shiftTrendDay(day,n){return new Date(Date.parse(day)+n*86400000).toISOString().slice(0,10)}
+function admissionTrend(p,rows,today,selected,windowEnd){
+ const grouped=new Map();
+ let first=trendDay(p.admittedAt)||today,last=trendDay(p.dischargedAt)||today;
+ for(const r of rows){
+  if(r.id!==p.id)continue;
+  const d=r.day||trendDay(r.end);
+  if(!d||!/^\d{4}-\d{2}-\d{2}$/.test(d)||trendDay(d)!==d)continue;
+  if(d<first)first=d;
+  if(d>last)last=d;
+  if(!grouped.has(d))grouped.set(d,[]);
+  grouped.get(d).push(r);
+ }
+ if(first>last)first=last;
+ const end=windowEnd&&windowEnd>=first&&windowEnd<=last?windowEnd:last;
+ const days=[];
+ for(let i=5;i>=0;i--){
+  const day=shiftTrendDay(end,-i);
+  if(day<first)continue;
+  const visits=(grouped.get(day)||[]).slice().reverse().sort((a,b)=>(b.end||'').localeCompare(a.end||''));
+  const v=visits.find(r=>recordedPain(r));
+  days.push({day,visits,score:v?.score,scale:v?.scale,pain:recordedPain(v)});
+ }
+ const current=days.find(x=>x.day===selected)||days.at(-1);
+ return {first,last,days,current,end};
+}
+function dayVisits(day){
+ if(!day.visits.length)return '<p class="quiet">No visits recorded for this day.</p>';
+ return day.visits.map(v=>{
+  const pain=recordedPain(v);
+  const detailed=role!=='Resident'&&(role==='HOD'||role===v.role);
+  const name=detailed&&v.staff?' · '+esc(formatStaffName(v.staff,v.role)):'';
+  const time=v.end?esc(datefmt(v.end))+' IST':'';
+  return `<article class="trend-entry"><div><strong>${esc(visitRoleLabel(v.role,patient()?.ward))}</strong>
+   ${pain?`<b class="trend-${pain.tone}">${esc(v.scale)} ${pain.label}</b>`:`<span>${esc(v.state)}</span>`}</div>
+   ${time||name?`<small>${time}${name}</small>`:''}
+   ${detailed?counsellorDetailsHistory(v):''}
+   ${detailed&&v.notes?`<p>${esc(v.notes)}</p>`:''}
+   ${detailed&&v.plan?`<p><strong>Plan</strong> · ${esc(v.plan)}</p>`:''}</article>`;
+ }).join('');
+}
+function trendMarkup(p,selected,windowEnd){
+ const {first,last,days,current,end}=admissionTrend(p,records,demoDay,selected,windowEnd);
+ const scales=[...new Set(days.filter(x=>x.pain).map(x=>x.scale))];
+ const yesterday=shiftTrendDay(demoDay,-1);
+ const n=days.length;
+ const y=x=>x.pain?100-7*x.score:100;
+ const segments=days.map((d,i)=>{
+  const prev=days[i-1];
+  if(!d.pain||d.scale!==prev?.scale)return '';
+  return `<line x1="${(i-.5)*100}" y1="${y(prev)}" x2="${(i+.5)*100}" y2="${y(d)}" stroke="#8196ad" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+ }).join('');
+ const buttons=days.map(d=>{
+  const active=d===current,caption=summaryDay(d.day).slice(0,6);
+  const desc=d.pain?d.scale+' '+d.pain.label:'No pain score';
+  return `<button type="button" aria-pressed="${active}" aria-label="${esc(summaryDay(d.day)+' · '+desc)}" class="trend-${d.pain?.tone||'empty'}" onclick="pickTrendDay('${d.day}','${end}')">
+   <span style="top:${y(d)}px"><b>${d.pain?d.score:'–'}</b><i></i></span>
+   <small>${esc(caption)}</small></button>`;
+ }).join('');
+ const page=(target,title,arrow)=>`<button type="button" aria-label="${title}" ${target?`onclick="pickTrendDay('${target}','${target}')"`:'disabled'}>${arrow}</button>`;
+ const prev=days[0].day>first?shiftTrendDay(days[0].day,-1):null;
+ const next=end<last?(shiftTrendDay(end,6)>last?last:shiftTrendDay(end,6)):null;
+ const relative=current.day===demoDay?'Today · ':current.day===yesterday?'Yesterday · ':'';
+ return `<div class="trend-top"><h3>Pain history</h3>${prev||next?`<div>${page(prev,'Earlier days','‹')}${page(next,'Later days','›')}</div>`:''}</div>
+ <small>Tap a day · Last completed score${scales.length===1?' · '+esc(scales[0])+(scales[0]==='NIPS'?' / 7':' / 10'):''}</small>
+ <div class="trend-plot" style="grid-template-columns:repeat(${n},minmax(0,1fr))"><svg aria-hidden="true" viewBox="0 0 ${n*100} 110" preserveAspectRatio="none">${segments}</svg>${buttons}</div>
+ ${scales.length>1?'<small>Different scales are shown separately. Tap a day for its scale.</small>':''}
+ <div class="trend-day" aria-live="polite"><div><strong>${relative}${esc(summaryDay(current.day))}</strong><small>${current.visits.length} ${current.visits.length===1?'visit':'visits'}</small></div>${dayVisits(current)}</div>`;
+}
+function trendIdentity(p){
+ const pain=bedPain(p.id);
+ return `<div class="card trend-identity"><div><small>${esc(wardName(p.ward))} · ${p.ward==='OPD'?'Slot':'Bed'} ${esc(p.bed)}</small>
+  <h2>${esc(p.name.toUpperCase())}</h2><small>CR ${esc(p.crLast4)} · ${demographics(p)}</small></div>
+  <div class="resident-pain pain-${pain.tone}"><small>${pain.label.startsWith('Last ')?'Previous':'Today'}</small>${esc(pain.label.replace(/^Last /,''))}</div></div>`;
+}
+function trendCard(p){return '<section class="card admission-trend" id="admission-trend">'+trendMarkup(p)+'</section>'}
+function pickTrendDay(day,end){
+ const el=document.querySelector('#admission-trend'),p=patient();
+ if(!el||!p)return;
+ el.innerHTML=trendMarkup(p,day,end);
+ el.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+}
 function renderResidentHistory(el){
  const p=patients.find(x=>x.id===pid);if(!p){screen='list';return renderResidentDashboard(el)}
- const rr=records.filter(x=>x.id===p.id&&x.role==='Doctor').slice().reverse();
- el.innerHTML=`<button type="button" class="back-button" onclick="screen='list';render()">← Dashboard</button><div class="card"><small>${esc(wardName(p.ward))} · Bed ${esc(p.bed)}</small><h2>${esc(p.name.toUpperCase())}</h2><p>${esc(demographics(p))}</p>${residentPainBadge(p)}<p class="quiet">Read-only · latest documented pain status</p></div><div class="card"><h3>Pain history</h3>${rr.length?rr.map(x=>`<div class="row space resident-history-row"><div><small>${esc(summaryDay(x.day))} ${x.end?esc(datefmt(x.end))+' IST':''}</small><br><strong>${esc(x.scale?fullPainScale(x.scale):x.state)}</strong></div>${x.state==='Completed'&&Number.isInteger(x.score)?pill(color(x.score),x.score+'/'+(x.scale==='NIPS'?7:10)):pill('gray',x.state)}</div>`).join(''):'<p class="quiet">No recorded pain assessments.</p>'}</div>`;
+ el.innerHTML=`<button type="button" class="back-button" onclick="screen='list';render()">← Dashboard</button><div class="card"><small>${esc(wardName(p.ward))} · Bed ${esc(p.bed)}</small><h2>${esc(p.name.toUpperCase())}</h2><p>${esc(demographics(p))}</p>${residentPainBadge(p)}<p class="quiet">Read-only · latest documented pain status</p></div>${trendCard(p)}`;
 }
 
 /* HOD Smart Analysis — recorded outcomes only, no inferred clinical scores. */
@@ -765,7 +853,7 @@ async function submitDischarge(e){
  catch(e){if(signedAccount?.id===actor){err.textContent=e.message;btn.disabled=false}}
  finally{d.querySelector('.discharge-cancel').disabled=false}
 }
-function renderVisit(el){let p=patient();if(!visit.verified){el.innerHTML=`<button type="button" class="back-button" onclick="back()">← Back</button><div class="card"><small>${esc(wardName(p.ward))} · Bed ${esc(p.bed)}</small><h2>${esc(p.name.toUpperCase())}</h2><p>CR <strong>${esc(p.crLast4)}</strong> · ${demographics(p)}</p><p class="quiet">Confirm the name and CR at the bedside.</p><div id="err" class="error" role="alert"></div><div class="occupied-actions"><button class="primary" onclick="verify()">Confirm & start assessment</button>${patientEditButton(p)}${dischargeButton(p)}</div></div>`;return}
+function renderVisit(el){let p=patient();if(!visit.verified){el.innerHTML=`<button type="button" class="back-button" onclick="back()">← Back</button>${trendIdentity(p)}${trendCard(p)}<div class="card trend-start"><p class="quiet">Confirm the name and CR at the bedside.</p><div id="err" class="error" role="alert"></div><div class="occupied-actions"><button class="primary" onclick="verify()">${complete(p.id,role)?'Confirm identity to reassess':'Confirm &amp; start assessment'}</button>${patientEditButton(p)}${dischargeButton(p)}</div></div>`;return}
 let doctor=role==='Doctor';el.innerHTML=`<button type="button" class="back-button" onclick="back()">← Back</button><div class="card"><div class="row space"><h2>${esc(p.name.toUpperCase())} · Bed ${p.bed}</h2>${pill('gray','In progress')}</div><small>Started ${datefmt(visit.start)} IST · ${demographics(p)} · ${esc(visitRoleLabel(role,p.ward))}</small><div class="formrow"><label for="state">Visit outcome</label><select id="state" onchange="updateOutcome()"><option>Completed</option><option>Unable to assess</option><option>Patient unavailable</option><option>Declined</option></select></div><div id="assessment">${counsellorRegisterFields(p)}${doctor?`<div class="scale-header"><strong id="active-scale">${scaleLabel(visit.scale)}</strong><small id="scale-caption">${visit.scale===scaleFor(p)?'Automatically selected by age':'Clinical fallback'}</small></div>${allowedScales(p.months).length>1?`<details class="scale-fallback"><summary>Change scale if clinically needed</summary><div class="options">${allowedScales(p.months).map(s=>`<button type="button" class="scale-choice" data-scale="${s}" aria-pressed="${s===visit.scale}" onclick="changeScale('${s}')">${scaleLabel(s)}</button>`).join('')}</div><small>FPS-R if unable to use NRS; FLACC if nonverbal/sedated or unable to self-report. NIPS is the neonatal primary scale.</small></details>`:''}<div id="scorefields"></div><div id="scoreout" aria-live="polite"></div>`:role==='OT'?otOptions():counsellorOptions()}${doctor?'':specialistPanel()+caseHistoryPanel()}</div><div class="formrow"><label for="notes">${role!=='Doctor'?'Additional notes (optional) / reason if not assessed':'Findings / reason if not assessed'}</label><textarea id="notes" placeholder="Findings or reason"></textarea></div><div class="formrow"><label for="plan">${role==='OT'?'Additional follow-up / functional goals (optional)':role==='Counsellor'?'Additional follow-up (optional)':'Intervention and follow-up plan'}</label><textarea id="plan" placeholder="Care plan"></textarea></div><div id="err" class="error" role="alert"></div><button class="primary" onclick="save()">Save & finish visit</button></div>`;if(doctor)scoreFields()}
 async function verify(){let err=document.querySelector('#err'),btn=document.querySelector('.occupied-actions .primary');btn.disabled=true;try{const p=patient(),profile=getProfile();let v=await api('start',{id:pid,role,...(signedAccount?.role==='HOD'?{clinicalRole:role}:{}),name:p.name,crLast4:p.crLast4,staffName:formatStaffName(profile.name),designation:profile.designation});visit.verified=true;visit.start=v.start;visit.serverId=v.id;render()}catch(e){err.textContent=e.message;btn.disabled=false}}
 function back(){if(visit?.verified&&!confirm('Discard this unfinished visit?'))return;visit=null;screen='list';render()}
@@ -775,7 +863,7 @@ function pick(i,n){if(i===-1)visit.direct=n;else visit.choices[i]=n;scoreFields(
 function updateOutcome(){document.querySelector('#assessment').hidden=document.querySelector('#state').value!=='Completed'}
 async function save(){let state=document.querySelector('#state').value,done=state==='Completed',score=role==='Doctor'&&done?getScore():null,notes=document.querySelector('#notes').value.trim(),plan=document.querySelector('#plan').value.trim();let err=document.querySelector('#err'),specialistResults=[];if(done&&role!=='Doctor'){try{specialistResults=collectSpecialist();const ch=collectCaseHistory();if(ch)notes=[notes,ch].filter(Boolean).join('\n')}catch(e){err.textContent=e.message;return}}if(done&&role==='Doctor'&&score===null){err.textContent='Complete all required pain score items.';return}if(!done&&!notes){err.textContent='Document the reason assessment was not completed.';return}if(done&&role==='OT'){try{const values=otFields.map((_,i)=>{const v=document.querySelector('input[name="ot-'+i+'"]:checked');return v?Number(v.value):null});const actions=[...document.querySelectorAll('input[name="ot-intervention"]:checked')].map(x=>Number(x.value));({notes,plan}=compileOT(values,actions,notes,plan))}catch(e){err.textContent=e.message;return}}else if(done&&role==='Counsellor'){try{const values=counsellorFields.map((_,i)=>{const v=document.querySelector('input[name="counsellor-'+i+'"]:checked');return v?Number(v.value):null});const actions=[...document.querySelectorAll('input[name="counsellor-intervention"]:checked')].map(x=>Number(x.value));({notes,plan}=compileCounsellor(values,actions,notes,plan))}catch(e){err.textContent=e.message;return}}let opdRegister=null,counsellorDetails=null;if(done&&role==='Counsellor'&&!globalThis.AASHRAY_PREVIEW){try{const p=patient(),detail=collectCounsellorDetails(p);if(p.ward==='OPD')opdRegister=detail;else counsellorDetails=detail}catch(e){err.textContent=e.message;return}}let btn=err.nextElementSibling;btn.disabled=true;try{await api('finish',{visitId:visit.serverId,state,scale:visit.scale,items:visit.choices,direct:visit.direct,notes,plan,specialist:specialistResults,opdRegister,counsellorDetails});visit=null;screen='list';await load();render()}catch(e){err.textContent=e.message;btn.disabled=false}}
 function history(id){if(![...roles,'HOD','Resident'].includes(signedAccount?.role)||![...patients,...archivedPatients].some(p=>p.id===id))return;pid=id;screen='history';render()}
-function renderHistory(el){let p=patient(),rr=records.filter(r=>r.id===p.id&&(role==='HOD'||r.role===role)),historyRoles=role==='HOD'?roles:[role],days=[...new Set(rr.map(r=>r.day).concat(demoDay))].sort();let summary=historyRoles.map(r=>{let x=daily(p.id,r);return visitRoleLabel(r,p.ward)+': '+(!x?'Pending':x.state!=='Completed'?x.state:r==='Doctor'?x.scale+' ('+fullPainScale(x.scale)+') '+x.score+'/'+(x.scale==='NIPS'?7:10)+' ('+status(x.score)+')':'Assessment documented')+(x?.notes?' — '+x.notes:'')+(x?.plan?' | Plan: '+x.plan:'')}).join('\n');el.innerHTML=`<button type="button" class="back-button" onclick="screen='list';render()">← Dashboard</button><div class="card"><h2>${esc(p.name.toUpperCase())} · Bed ${p.bed}</h2><small>CR ${esc(p.crLast4)} · ${demographics(p)} · ${esc(wardName(p.ward))}</small><div class="chips" style="margin-top:12px">${historyRoles.map(r=>roleChip(p.id,r)).join('')}</div>${p.dischargedAt?`<p class="quiet">Discharged · ${esc(clinicalDate(p.dischargedAt))} · Read-only history</p>`:`<div class="occupied-actions">${role!=='HOD'?`<button type="button" class="primary journey-start" onclick="begin('${esc(p.id)}')">${complete(p.id,role)?'Reassess':'Start assessment'}</button>`:''}${patientEditButton(p)}${dischargeButton(p)}</div>${role==='HOD'?hodClinicalActions(p):''}`}</div>${['Doctor','HOD'].includes(role)?`<div class="card"><h3>Pain journey · daily last completed score</h3><div class="timeline">${days.map(d=>{let x=rr.filter(r=>r.day===d&&r.role==='Doctor'&&r.state==='Completed').at(-1);return `<div class="day"><small>${esc(summaryDay(d))}</small>${x?'<span class="pill '+color(x.score)+'">'+scaleLabel(x.scale,' '+x.score)+'</span>':pill('gray','Missing')}</div>`}).join('')}</div><p class="quiet">Formal psychosocial and OT results are recorded in the visit log. Different instruments are not added together.</p></div>`:''}<div class="card"><h3>Visit log</h3><p class="quiet">Latest first · scroll down for earlier assessments.</p>${visitThread(rr)}<p class="quiet">Elapsed documentation time is not verified bedside contact time.</p></div><div class="card"><h3>Daily care plan · review before use</h3><pre>${esc(summary)}</pre><button onclick="copyPlan()">Copy daily plan</button><span id="copied" class="quiet"></span><textarea id="copytext" hidden>${esc(summary)}</textarea></div>${['Doctor','HOD'].includes(role)?patientSummaryCard(p,rr):''}`}
+function renderHistory(el){let p=patient(),rr=records.filter(r=>r.id===p.id&&(role==='HOD'||r.role===role)),historyRoles=role==='HOD'?roles:[role];let summary=historyRoles.map(r=>{let x=daily(p.id,r);return visitRoleLabel(r,p.ward)+': '+(!x?'Pending':x.state!=='Completed'?x.state:r==='Doctor'?x.scale+' ('+fullPainScale(x.scale)+') '+x.score+'/'+(x.scale==='NIPS'?7:10)+' ('+status(x.score)+')':'Assessment documented')+(x?.notes?' — '+x.notes:'')+(x?.plan?' | Plan: '+x.plan:'')}).join('\n');el.innerHTML=`<button type="button" class="back-button" onclick="screen='list';render()">← Dashboard</button><div class="card"><h2>${esc(p.name.toUpperCase())} · Bed ${p.bed}</h2><small>CR ${esc(p.crLast4)} · ${demographics(p)} · ${esc(wardName(p.ward))}</small><div class="chips" style="margin-top:12px">${historyRoles.map(r=>roleChip(p.id,r)).join('')}</div>${p.dischargedAt?`<p class="quiet">Discharged · ${esc(clinicalDate(p.dischargedAt))} · Read-only history</p>`:`<div class="occupied-actions">${role!=='HOD'?`<button type="button" class="primary journey-start" onclick="begin('${esc(p.id)}')">${complete(p.id,role)?'Reassess':'Start assessment'}</button>`:''}${patientEditButton(p)}${dischargeButton(p)}</div>${role==='HOD'?hodClinicalActions(p):''}`}</div>${trendCard(p)}<div class="card"><h3>Visit log</h3><p class="quiet">Latest first · scroll down for earlier assessments.</p>${visitThread(rr)}<p class="quiet">Elapsed documentation time is not verified bedside contact time.</p></div><div class="card"><h3>Daily care plan · review before use</h3><pre>${esc(summary)}</pre><button onclick="copyPlan()">Copy daily plan</button><span id="copied" class="quiet"></span><textarea id="copytext" hidden>${esc(summary)}</textarea></div>${['Doctor','HOD'].includes(role)?patientSummaryCard(p,rr):''}`}
 
 function summaryDay(value){
  if(!value)return '';

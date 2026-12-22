@@ -133,7 +133,7 @@ test('assigned counsellors have separate authenticated data and write access; HO
  const call=(path,body,cookie='')=>worker.fetch(new Request(base+'/api/'+path,{method:body?'POST':'GET',headers:{Origin:base,'Content-Type':'application/json',Cookie:cookie,'CF-Connecting-IP':'192.0.2.173'},...(body?{body:JSON.stringify(body)}:{})}),henv);
  const cookies={},ids={};
  assert.equal((await call('auth/signup',{username:'scopemissing',pin:'1234',role:'Counsellor',name:'SAMPLE MISSING',designation:'Counsellor'})).status,400);
- for(const [user,r,scope] of [['scopehod','HOD',null],['scopeopd','Counsellor','OPD'],['scopeward','Counsellor','Ward']]){
+ for(const [user,r,scope] of [['scopehod','HOD',null],['scopeopd','Counsellor','OPD'],['scopeward','Counsellor','Ward'],['scopeot','OT',null]]){
   assert.equal((await call('auth/signup',{username:user,pin:'1234',role:r,counsellorScope:scope,name:'SAMPLE '+user,designation:r})).status,201);
   db.prepare("UPDATE staff_accounts SET status='approved' WHERE username=?").run(user);
   ids[user]=db.prepare('SELECT id FROM staff_accounts WHERE username=?').get(user).id;
@@ -183,8 +183,8 @@ test('assigned counsellors have separate authenticated data and write access; HO
  assert.ok(hodData.records.some(r=>r.opdRegister?.score===4));
 
  assert.equal((await call('opd/close',{expected:1,confirmation:'CLOSE OPD'},cookies.scopeopd)).status,409);
- assert.equal(wardData.opdClosure,null);assert.ok(opdData.opdClosure.total>0);
- assert.equal((await call('opd/close',{expected:1,confirmation:'CLOSE OPD',role:'Doctor'},cookies.scopeward)).status,403);
+ assert.equal(wardData.opdClosure.summaryOnly,true);assert.ok(!('blockers' in wardData.opdClosure));assert.ok(opdData.opdClosure.total>0);
+ assert.equal((await call('opd/close',{expected:1,confirmation:'CLOSE OPD',role:'Doctor'},cookies.scopeward)).status,409);
  assert.ok(opdData.opdClosure.blockers.some(x=>x.id===opd.id&&x.reason==='Patient list sync pending'));
  assert.equal((await call('opd/close',{expected:1,confirmation:'CLOSE OPD'},cookies.scopehod)).status,409);
  assert.equal((await call('opd/request-sync',{},cookies.scopeopd)).status,409);
@@ -204,11 +204,18 @@ test('assigned counsellors have separate authenticated data and write access; HO
   const verified=(await (await call('data',null,cookies.scopeopd)).json()).opdClosure;
   assert.equal(verified.ready,1);
   assert.equal((await call('opd/close',{...confirm,expected:2},cookies.scopeopd)).status,409);
-  assert.equal((await call('opd/close',{...confirm,expected:1},cookies.scopeopd)).status,200);
-  assert.equal(db.prepare('SELECT discharged_by FROM admissions WHERE id=?').get(opd.id).discharged_by,ids.scopeopd);
+  for(const user of ['scopeopd','scopeward','scopeot','scopehod']){
+   db.exec('SAVEPOINT close_role');
+   assert.equal((await call('opd/close',{...confirm,expected:1},cookies[user])).status,200);
+   assert.equal(db.prepare('SELECT discharged_by FROM admissions WHERE id=?').get(opd.id).discharged_by,ids[user]);
+   db.exec('ROLLBACK TO close_role; RELEASE close_role');
+  }
   assert.ok(db.prepare('SELECT 1 FROM visits WHERE id=?').get(v.id));
  }finally{db.exec('ROLLBACK TO verified_opd; RELEASE verified_opd')}
- assert.equal((await call('opd/request-sync',{},cookies.scopeward)).status,403);
+ for(const user of ['scopeward','scopeot']){
+  assert.equal((await call('opd/request-sync',{},cookies[user])).status,202);
+  assert.equal((await call('opd/close',confirm,cookies[user])).status,409);
+ }
  delete henv.AASHRAY_OPD_EXPORT_TOKEN;
 
  const before=db.prepare('SELECT role,staff_account_id,ended_at FROM visits WHERE id=?').get(v.id);
@@ -356,8 +363,10 @@ test('manual sync button is alongside verified close action with pending state a
  const changed=check({role:'HOD'},{...status,total:4,namesSynced:3,ready:3});assert.doesNotMatch(changed,/opd-sync-verified/);assert.match(changed,/>Sync now<\/button>/);
  const empty=check({role:'HOD'},{...status,total:0,namesSynced:0,ready:0});assert.doesNotMatch(empty,/opd-sync-verified/);
  const queuedReady=check({role:'HOD'},{...status,namesSynced:3,ready:3,manualSync:{state:'pending'}});assert.doesNotMatch(queuedReady,/opd-sync-verified/);assert.match(queuedReady,/closeOpdToday\(\)" disabled>Close OPD for Today/);
- assert.equal(check({role:'Counsellor'},status),'');
- assert.equal(check({role:'Counsellor',counsellorScope:'Ward'},status),'');
+ assert.match(check({role:'Counsellor'},status),/Sync now/);
+ assert.match(check({role:'Counsellor',counsellorScope:'Ward'},status),/Sync now/);
+ assert.match(check({role:'OT'},status),/Sync now/);
+ assert.equal(check({role:'Resident'},status),'');
  assert.match(check({role:'Counsellor',counsellorScope:'OPD'},status),/Sync now/);
  assert.match(check({role:'Counsellor',counsellorScope:'OPD'},{...status,namesSynced:3,ready:3}),/closeOpdToday\(\)">Close OPD for Today/);
 });
@@ -674,4 +683,28 @@ test('compact registration review separates OPD and bed matches and never invent
  assert.match(view,/id="match-edit"/);assert.match(view,/id="confirm-separate"/);assert.doesNotMatch(view,/start assessment/);
  const hidden=render({matches:[],restricted:true},false);
  assert.match(hidden,/outside your assigned area/);assert.doesNotMatch(hidden,/match-patient|confirm-separate|TEST CHILD/);
+});
+
+test('Option C keeps admission boundaries, IST dates, all same-day visits and missing-score gaps',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const ui=src.slice(0,src.indexOf("document.querySelector('#inbox-dialog').addEventListener"));
+ const p={id:'active',ward:'Fourth Floor',bed:'04',name:'SAMPLE',crLast4:'0004',admittedAt:'2026-12-10T19:00:00Z',months:120,sex:'F'};
+ const entry=(day,score,hour='09',scale='NRS')=>({id:p.id,day:'2026-12-'+day,role:'Doctor',end:'2026-12-'+day+'T'+hour+':00:00Z',score,scale,state:'Completed',notes:'TEST '+hour,plan:'DEMO PLAN',staff:'SAMPLE'});
+ const rows=[entry(11,3),entry(17,0),entry(18,3,'08','FLACC'),entry(20,7),entry(21,5),entry(21,3,'13'),{...entry(21,8,'14'),id:'old'},{...entry(21,null,'15'),state:'Declined'}];
+ const ctx={location:{pathname:'/'},localStorage:{getItem:()=>null},p,rows};
+ runInNewContext(ui+`;demoDay='2026-12-22';role='Doctor';patients=[p];pid=p.id;records=rows;visit={verified:false}`,ctx);
+ const run=code=>runInNewContext(code,ctx);
+ const t=run("admissionTrend(p,records,demoDay,'2026-12-21')");
+ assert.equal(t.first,'2026-12-11');assert.equal(t.days.length,6);assert.equal(t.current.score,3);
+ assert.equal(t.current.visits.length,3);assert.equal(t.days[0].score,0);assert.equal(t.days[2].pain,null);
+ const chart=run("trendMarkup(p,'2026-12-21')");
+ assert.equal((chart.match(/<line /g)||[]).length,1);
+ assert.match(chart,/Yesterday/);assert.match(chart,/TEST 09/);assert.match(chart,/TEST 13/);assert.match(chart,/Declined/);
+ assert.doesNotMatch(chart,/TEST 14/);assert.match(chart,/Earlier days/);
+ assert.match(run("trendMarkup(p,null,'2026-12-16')"),/Later days/);
+ assert.match(run("trendMarkup(p)"),/No visits recorded/);
+ assert.match(run("let el={};renderVisit(el);el.innerHTML"),/admission-trend/);
+ assert.match(run("el.innerHTML"),/verify\(\)/);
+ assert.doesNotMatch(run("role='Resident';trendMarkup(p,'2026-12-21')"),/TEST 09|DEMO PLAN|SAMPLE/);
+ assert.match(run("renderResidentHistory(el);el.innerHTML"),/admission-trend/);
 });
