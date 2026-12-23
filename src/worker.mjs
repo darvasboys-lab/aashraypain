@@ -135,7 +135,14 @@ export default {async scheduled(event,env){
   // The capacity trigger also updates ward_catalog; D1 change metadata can
   // include that update. Confirm the actual inserted slot via RETURNING.
   if(!await env.DB.prepare("SELECT name FROM ward_catalog WHERE name='OPD'").first())return json({error:'OPD catalogue not initialized; apply database migrations'},409);
-  const slot=await env.DB.prepare("INSERT INTO ward_beds(ward,bed,cubicle,sort_index) SELECT 'OPD',CAST(COALESCE(MAX(sort_index),0)+1 AS TEXT),NULL,COALESCE(MAX(sort_index),0)+1 FROM ward_beds WHERE ward='OPD' RETURNING bed,sort_index").first();
+  // Fill gaps before any higher occupied slots retained during the capacity reset.
+  const slot=await env.DB.prepare(`INSERT INTO ward_beds(ward,bed,cubicle,sort_index)
+   SELECT 'OPD',CAST(n AS TEXT),NULL,n FROM (
+    SELECT MIN(b.sort_index)+1 AS n FROM ward_beds b
+    WHERE b.ward='OPD' AND NOT EXISTS (
+     SELECT 1 FROM ward_beds x WHERE x.ward='OPD' AND x.sort_index=b.sort_index+1
+    )
+   ) RETURNING bed,sort_index`).first();
   if(!slot?.bed)return json({error:'Unable to confirm new OPD slot. Refresh the directory before retrying.'},500);
   return json({ok:true,bed:slot.bed},201);
  }
