@@ -706,3 +706,6 @@ html:has(#app-update:not([hidden])){overscroll-behavior-y:contain}
 .opd-followup div{max-height:44vh;overflow:auto}
 .opd-followup button{display:grid;gap:4px;width:100%;text-align:left;margin:6px 0;overflow-wrap:anywhere}
 .opd-followup button small{color:#52657a;font-weight:500}
+#opd-yesterday .opd-history-date{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 8px;font-size:13px;font-weight:600;color:var(--muted)}
+#opd-yesterday input[type=date]{min-width:0;width:175px;max-width:70%;min-height:44px;margin:0;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font-size:16px;font-weight:600}
+#opd-yesterday .opd-followup{overflow-wrap:anywhere}

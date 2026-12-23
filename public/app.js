@@ -275,28 +275,51 @@ async function addOpdSlot(){
 }
 let wardOpdExpanded=false;
 function yesterdayOpdList({day,patients}){
- const heading=`<p class="quiet">${esc(summaryDay(day))} IST · ${patients.length} OPD registration${patients.length===1?'':'s'} · Read only</p>`;
+ const heading=`<p class="quiet">${patients.length} OPD registration${patients.length===1?'':'s'} · Read only</p>`;
  return heading+(patients.length?patients.map(p=>`
   <details class="opd-followup">
    <summary>Bed ${esc(p.bed)} · ${esc(p.name)}<br><small>CR ${esc(p.crLast4)} · ${esc(demographics(p))}</small></summary>
    <p class="quiet">Registered ${datefmt(p.admittedAt)} IST · ${p.dischargedAt?'Closed '+esc(summaryDay(p.dischargedAt))+' '+datefmt(p.dischargedAt)+' IST':'Still open'}</p>
    ${p.visits.length?visitThread(p.visits):'<p class="quiet">No visits available for your role.</p>'}
-  </details>`).join(''):'<p>No OPD registrations yesterday.</p>');
+  </details>`).join(''):`<p>No OPD registrations on ${esc(summaryDay(day))}.</p>`);
 }
 async function openYesterdayOpd(){
  if(!canManageOpd()||!wards.some(w=>w.name==='OPD')||document.querySelector('#opd-yesterday'))return;
  const actor=signedAccount.id,d=document.createElement('dialog');
  d.id='opd-yesterday';
  d.setAttribute('aria-labelledby','yesterday-title');
- d.innerHTML='<div class="row space"><h2 id="yesterday-title">OPD · Yesterday</h2><form method="dialog"><button autofocus>Close</button></form></div><div role="status">Loading registrations…</div>';
+ d.innerHTML=`<div class="row space"><h2 id="yesterday-title">OPD · Yesterday</h2><form method="dialog"><button autofocus>Close</button></form></div>
+  <label class="opd-history-date">Date (IST)<input type="date" required disabled></label>
+  <div role="status">Loading registrations…</div>`;
  d.addEventListener('close',()=>d.remove(),{once:true});
  document.body.append(d);
  d.showModal();
- const body=d.querySelector('[role=status]');
- try{
-  const data=await api('opd/yesterday');
-  if(d.open&&signedAccount?.id===actor)body.innerHTML=yesterdayOpdList(data);
- }catch(e){if(d.open)body.textContent=e.message||'Unable to load OPD records. Please reopen Yesterday.'}
+ const body=d.querySelector('[role=status]'),picker=d.querySelector('input'),title=d.querySelector('h2');
+ let request=0;
+ async function showDay(day){
+  const current=++request;
+  const active=()=>current===request&&d.open&&d.isConnected&&signedAccount?.id===actor;
+  title.textContent=!day||day===picker.max?'OPD · Yesterday':'OPD history';
+  body.textContent='Loading registrations…';
+  try{
+   const data=await api('opd/yesterday'+(day?'?date='+encodeURIComponent(day):''));
+   if(!active())return;
+   if(day&&data.day!==day)throw Error('Please refresh Aashray and try again.');
+   picker.max=data.yesterday;
+   picker.value=data.day;
+   picker.disabled=false;
+   title.textContent=data.day===data.yesterday?'OPD · Yesterday':'OPD history';
+   body.innerHTML=yesterdayOpdList(data);
+  }catch(e){if(active())body.textContent=e.message||'Unable to load OPD records. Please reopen Yesterday.'}
+ }
+ picker.addEventListener('input',()=>{
+  if(picker.validity.valid)return;
+  ++request;
+  title.textContent='OPD history';
+  body.textContent='Choose a valid date before today (IST).';
+ });
+ picker.addEventListener('change',()=>{if(picker.validity.valid)showDay(picker.value)});
+ await showDay('');
 }
 function renderBedMap(){
  const opdOnly=wards.length===1&&wards[0].name==='OPD';

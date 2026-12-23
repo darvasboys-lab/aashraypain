@@ -909,6 +909,12 @@ test('Yesterday OPD uses IST registrations, preserved slots and scoped history',
   db.exec("DELETE FROM ward_beds WHERE ward='OPD' AND bed='99991'");
   const data=await (await call(path,null,cookies.ydaydoc)).json();
   assert.equal(data.day,day);
+  assert.equal(data.yesterday,day);
+  const older=istDay(Date.parse(day)-86400000);
+  const earlier=await (await call(path+'?date='+older,null,cookies.ydaydoc)).json();
+  assert.equal(earlier.day,older);
+  assert.deepEqual(earlier.patients.filter(p=>p.bed==='99991').map(p=>p.name),['TEST <before>']);
+  assert.equal((await call(path+'?date='+older,null,cookies.ydayward)).status,403);
   const sample=data.patients.filter(p=>p.bed==='99991');
   assert.deepEqual(sample.map(p=>p.name),['TEST <first>','TEST <last>']);
   assert.equal(sample[0].visits[0].notes,'private findings');
@@ -921,4 +927,45 @@ test('Yesterday OPD uses IST registrations, preserved slots and scoped history',
   const html=runInNewContext(ui+';yesterdayOpdList(data)',{data,location:{pathname:'/'},localStorage:{getItem:()=>null},document:{querySelector:()=>null}});
   assert.match(html,/TEST &lt;first&gt;/);assert.match(html,/private findings/);assert.doesNotMatch(html,/onclick=/);
  }finally{db.exec('ROLLBACK TO yesterday; RELEASE yesterday')}
+});
+
+test('OPD date picker rejects invalid dates, duplicates, today and future dates',async()=>{
+ const base='https://pgich-aashray-demo.example.workers.dev',henv={...env,AASHRAY_HOSTED_DEMO:'1',STAFF_AUTH_KEY:'e'.repeat(64)};
+ const call=(path,body,cookie='')=>worker.fetch(new Request(base+'/api/'+path,{method:body?'POST':'GET',headers:{Origin:base,'Content-Type':'application/json',Cookie:cookie,'CF-Connecting-IP':'192.0.2.201'},...(body?{body:JSON.stringify(body)}:{})}),henv);
+ const username='dateopd',pin='1234';
+ assert.equal((await call('auth/signup',{username,pin,role:'OT',name:'SAMPLE OT',designation:'OT'})).status,201);
+ db.prepare("UPDATE staff_accounts SET status='approved' WHERE username=?").run(username);
+ const cookie=(await call('auth/login',{username,pin})).headers.get('Set-Cookie').split(';')[0];
+ const get=date=>call('opd/yesterday?date='+date,null,cookie);
+ for(const date of ['',istDay(Date.now()),'2999-01-01','2025-02-29','2024-13-01','2024-02-29&date=2024-02-28']){
+  assert.equal((await get(date)).status,400,date);
+ }
+ const leap=await get('2024-02-29');
+ assert.equal(leap.status,200);
+ assert.equal((await leap.json()).day,'2024-02-29');
+});
+
+test('OPD history ignores stale responses after changing the selected date',async()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const ui=src.slice(0,src.indexOf("document.querySelector('#inbox-dialog').addEventListener"));
+ const listeners={},body={},title={},requests=new Map();
+ const picker={validity:{valid:true},addEventListener:(event,fn)=>listeners[event]=fn};
+ const dialog={setAttribute(){},addEventListener(){},showModal(){this.open=true},isConnected:true,
+  querySelector:sel=>sel==='input'?picker:sel==='h2'?title:body};
+ const document={querySelector:()=>null,createElement:()=>dialog,body:{append(){}}};
+ const AASHRAY_PREVIEW={api:path=>new Promise(resolve=>requests.set(path,resolve))};
+ const ready=runInNewContext(ui+";signedAccount={id:'test',role:'OT'};wards=[{name:'OPD'}];openYesterdayOpd()",
+  {location:{pathname:'/'},localStorage:{getItem:()=>null},document,AASHRAY_PREVIEW});
+ const yesterday='2026-12-22';
+ requests.get('opd/yesterday')({day:yesterday,yesterday,patients:[]});
+ await ready;
+ assert.equal(picker.value,yesterday);assert.equal(picker.max,yesterday);
+ for(const day of ['2026-12-20','2026-12-21']){picker.value=day;listeners.change()}
+ for(const day of ['2026-12-21','2026-12-20']){
+  requests.get('opd/yesterday?date='+day)({day,yesterday,patients:[]});
+  await new Promise(resolve=>setImmediate(resolve));
+ }
+ assert.equal(picker.value,'2026-12-21');
+ assert.match(body.innerHTML,/No OPD registrations on 21 Dec/);
+ assert.equal(title.textContent,'OPD history');
 });
