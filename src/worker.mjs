@@ -61,6 +61,37 @@ export default {async scheduled(event,env){
  if(!legacy&&!account)return json({error:'Sign in required'},401);
  // Default-deny every clinical/admin route for Resident, including future routes.
  if(account?.role==='Resident'&&!(url.pathname==='/api/data'&&req.method==='GET'))return json({error:'Resident access is read-only'},403);
+ if(url.pathname==='/api/opd/yesterday'&&req.method==='GET'){
+  if(!canManageOpd(account)||!wardAllowed(account,'OPD'))return json({error:'OPD access required'},403);
+  const now=Date.now(),day=istDay(now-86400000);
+  const midnight=d=>new Date(d+'T00:00:00+05:30').toISOString();
+  // Slots are reused and may no longer exist. Group by admission, never by bed.
+  const {results}=await env.DB.prepare(`
+   SELECT a.id,a.bed,a.admitted_at AS admittedAt,a.discharged_at AS dischargedAt,
+    p.name,p.months,p.sex,p.cr_last4 AS crLast4,
+    v.role,v.staff_id AS staff,v.started_at AS start,v.ended_at AS end,v.state,
+    v.scale,v.score,v.notes,v.plan,r.parent_name,r.diagnosis,r.instrument,r.score AS registerScore
+   FROM admissions a JOIN patients p ON p.id=a.patient_id
+   LEFT JOIN visits v ON v.admission_id=a.id AND v.ended_at IS NOT NULL
+    AND (?='HOD' OR v.role=? OR v.role='Doctor')
+   LEFT JOIN opd_register r ON r.visit_id=v.id AND v.role='Counsellor'
+   WHERE a.ward='OPD' AND a.admitted_at>=? AND a.admitted_at<?
+   ORDER BY CAST(a.bed AS INTEGER),a.admitted_at,a.id,v.ended_at,v.id
+  `).bind(account.role,account.role,midnight(day),midnight(istDay(now))).all();
+  const list=new Map();
+  for(const row of results){
+   const {id,bed,admittedAt,dischargedAt,name,months,sex,crLast4,role,staff,start,end,state,scale,score,notes,plan}=row;
+   if(!list.has(id))list.set(id,{bed,admittedAt,dischargedAt,name,months,sex,crLast4,visits:[]});
+   if(!role)continue;
+   const visit={ward:'OPD',role,end,state,scale,score};
+   if(account.role==='HOD'||role===account.role){
+    Object.assign(visit,{staff,start,notes,plan});
+    if(row.instrument)visit.opdRegister={parentName:row.parent_name,diagnosis:row.diagnosis,instrument:row.instrument,score:row.registerScore};
+   }
+   list.get(id).visits.push(visit);
+  }
+  return json({day,patients:[...list.values()]});
+ }
  if(url.pathname==='/api/data'&&req.method==='GET'){
   const patients=await env.DB.prepare('SELECT a.id,p.name,p.months,p.sex,p.cr_last4 AS crLast4,a.ward,a.bed,a.admitted_at AS admittedAt,a.discharged_at AS dischargedAt FROM admissions a JOIN patients p ON p.id=a.patient_id LEFT JOIN ward_catalog w ON w.name=a.ward LEFT JOIN ward_beds b ON b.ward=a.ward AND b.bed=a.bed WHERE a.discharged_at IS NULL ORDER BY CASE WHEN w.name=\'OPD\' THEN 0 ELSE 1 END,w.display_order,b.sort_index,a.id').all();
   const rows=await env.DB.prepare('SELECT admission_id AS id,day,role,score,scale,items,notes,plan,started_at AS start,ended_at AS end,state,staff_id AS staff,id AS internalVisitId'+(account?.role==='HOD'?',staff_account_id AS accountId, id AS visitId':'')+' FROM visits WHERE ended_at IS NOT NULL ORDER BY ended_at,id').all();

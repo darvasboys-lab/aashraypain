@@ -274,6 +274,30 @@ async function addOpdSlot(){
  try{await api('opd/add-slot',{});if(signedAccount?.id!==actor)return;await load();if(signedAccount?.id===actor&&screen==='list'){bedDirectoryWard='OPD';render()}}catch(e){if(signedAccount?.id===actor)alert(e.message)}finally{opdAdding=false;const b=document.querySelector('#opd-add-slot');if(b)b.disabled=false}
 }
 let wardOpdExpanded=false;
+function yesterdayOpdList({day,patients}){
+ const heading=`<p class="quiet">${esc(summaryDay(day))} IST · ${patients.length} OPD registration${patients.length===1?'':'s'} · Read only</p>`;
+ return heading+(patients.length?patients.map(p=>`
+  <details class="opd-followup">
+   <summary>Bed ${esc(p.bed)} · ${esc(p.name)}<br><small>CR ${esc(p.crLast4)} · ${esc(demographics(p))}</small></summary>
+   <p class="quiet">Registered ${datefmt(p.admittedAt)} IST · ${p.dischargedAt?'Closed '+esc(summaryDay(p.dischargedAt))+' '+datefmt(p.dischargedAt)+' IST':'Still open'}</p>
+   ${p.visits.length?visitThread(p.visits):'<p class="quiet">No visits available for your role.</p>'}
+  </details>`).join(''):'<p>No OPD registrations yesterday.</p>');
+}
+async function openYesterdayOpd(){
+ if(!canManageOpd()||!wards.some(w=>w.name==='OPD')||document.querySelector('#opd-yesterday'))return;
+ const actor=signedAccount.id,d=document.createElement('dialog');
+ d.id='opd-yesterday';
+ d.setAttribute('aria-labelledby','yesterday-title');
+ d.innerHTML='<div class="row space"><h2 id="yesterday-title">OPD · Yesterday</h2><form method="dialog"><button autofocus>Close</button></form></div><div role="status">Loading registrations…</div>';
+ d.addEventListener('close',()=>d.remove(),{once:true});
+ document.body.append(d);
+ d.showModal();
+ const body=d.querySelector('[role=status]');
+ try{
+  const data=await api('opd/yesterday');
+  if(d.open&&signedAccount?.id===actor)body.innerHTML=yesterdayOpdList(data);
+ }catch(e){if(d.open)body.textContent=e.message||'Unable to load OPD records. Please reopen Yesterday.'}
+}
 function renderBedMap(){
  const opdOnly=wards.length===1&&wards[0].name==='OPD';
  // OPD tools belong with the selected slots. Ward-only staff retain aggregate controls.
@@ -298,6 +322,7 @@ function renderBedMap(){
   const groups=[...new Set(wb.map(b=>b.cubicle||''))];
   panel=`<div class="bed-ward"><div class="row space"><strong>${esc(selected.display_name)}</strong><small>${wb.filter(b=>patients.some(p=>p.ward===b.ward&&p.bed===b.bed)).length}/${selected.bed_count} occupied</small></div>${bedPainLegend()}<p class="quiet bed-pain-note">${role==='Resident'?'Tap an occupied bed to view recorded pain status.':selected.name==='OPD'?'Tap a free OPD slot to register an outpatient.':'Tap a vacant bed to register a patient, or an occupied bed to open their record.'}</p>${groups.map(g=>`<div class="bed-group">${g?`<small>Cubicle ${esc(g)}</small>`:''}<div class="bed-grid">${wb.filter(b=>(b.cubicle||'')===g).map(b=>{const p=patients.find(p=>p.ward===b.ward&&p.bed===b.bed);return p?occupiedBedTile(p,b):role==='Resident'?`<div class="bed-tile empty resident-vacant" aria-label="${esc('Vacant bed '+b.bed)}"><strong>${esc(b.bed)}</strong></div>`:`<button type="button" class="bed-tile empty" aria-label="${esc('Vacant bed '+b.bed+' · '+selected.display_name+' · Register patient')}" onclick="openRegistration(${beds.indexOf(b)})"><strong>${esc(b.bed)}</strong></button>`}).join('')}</div></div>`).join('')}</div>`;
   if(selected.name==='OPD'&&canManageOpd()&&!summaryOnly){
+   panel='<button type="button" class="opd-add-slot" onclick="openYesterdayOpd()" aria-haspopup="dialog">Yesterday</button>'+panel;
    if(!opdOnly)panel=opdClosePanel()+panel;
    panel+='<button type="button" id="opd-add-slot" class="opd-add-slot" onclick="addOpdSlot()"'+(opdAdding?' disabled':'')+'>＋ Add bed</button>';
   }
@@ -1023,7 +1048,7 @@ async function copyPatientSummary(){
 }
 
 async function copyPlan(){let t=document.querySelector('#copytext');try{await navigator.clipboard.writeText(t.value);document.querySelector('#copied').textContent=' Copied';}catch{t.hidden=false;t.select();document.querySelector('#copied').textContent=' Select and copy the text manually.'}}
-function clearSessionView(){wardOpdExpanded=false;patientDirectoryTab='active';resetPatientSearch();opdClosure=null;editPatientSnapshot=null;const ed=document.querySelector('#patient-edit-dialog');if(ed){if(ed.open)ed.close();ed.querySelector('form').reset();ed.querySelector('.discharge-patient').textContent='';ed.querySelector('#patient-edit-error').textContent='';}analysisOpenKeys.clear();analysisTab='overview';analysisPeriod='today';analysisWard='All wards';analysisChildFilter='all';resetInbox();const pd=document.querySelector('#purge-dialog');if(pd){if(pd.open)pd.close();pd.querySelector('form').reset();pd.querySelector('.discharge-patient').textContent='';delete pd.dataset.admission;}const dd=document.querySelector('#discharge-dialog');if(dd?.open)dd.close();closeStaffProfile();closeStaffAccounts();staffRequest++;staffBusy=false;staffLoaded=false;staffError='';lastRenew=0;presenceVerifiedAt=0;patients=[];archivedPatients=[];records=[];wards=[];beds=[];visit=null;pid=null;registrationBed=null;bedDirectoryWard=null;patientSortMode='all';patientDirectoryTab='active';screen='list';staffList=[];paintStaffAccounts();hodReviewData=null;hodReviewError='';document.querySelector('#tabs').innerHTML='';document.querySelector('#staff-caption').textContent='';paintReview();const d=document.querySelector('#settings-dialog');if(d.open)d.close()}
+function clearSessionView(){document.querySelector('#opd-yesterday')?.remove();wardOpdExpanded=false;patientDirectoryTab='active';resetPatientSearch();opdClosure=null;editPatientSnapshot=null;const ed=document.querySelector('#patient-edit-dialog');if(ed){if(ed.open)ed.close();ed.querySelector('form').reset();ed.querySelector('.discharge-patient').textContent='';ed.querySelector('#patient-edit-error').textContent='';}analysisOpenKeys.clear();analysisTab='overview';analysisPeriod='today';analysisWard='All wards';analysisChildFilter='all';resetInbox();const pd=document.querySelector('#purge-dialog');if(pd){if(pd.open)pd.close();pd.querySelector('form').reset();pd.querySelector('.discharge-patient').textContent='';delete pd.dataset.admission;}const dd=document.querySelector('#discharge-dialog');if(dd?.open)dd.close();closeStaffProfile();closeStaffAccounts();staffRequest++;staffBusy=false;staffLoaded=false;staffError='';lastRenew=0;presenceVerifiedAt=0;patients=[];archivedPatients=[];records=[];wards=[];beds=[];visit=null;pid=null;registrationBed=null;bedDirectoryWard=null;patientSortMode='all';patientDirectoryTab='active';screen='list';staffList=[];paintStaffAccounts();hodReviewData=null;hodReviewError='';document.querySelector('#tabs').innerHTML='';document.querySelector('#staff-caption').textContent='';paintReview();const d=document.querySelector('#settings-dialog');if(d.open)d.close()}
 // A remembered designation is a navigation preference, never authorization.
 const onboardingKey='aashray.staff.role.v1';
 function rememberedRole(){try{const r=localStorage.getItem(onboardingKey);return Object.hasOwn(roleNames,r)?r:null}catch{return null}}

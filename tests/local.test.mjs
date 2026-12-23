@@ -882,3 +882,43 @@ test('closing with pending work requires explicit confirmation and sends the rev
  assert.equal(calls.length,1);assert.equal(calls[0].body.confirmation,'CLOSE OPD WITH PENDING WORK');
  assert.equal(calls[0].body.revision,'v1');assert.equal(calls[0].body.pending,2);
 });
+
+test('Yesterday OPD uses IST registrations, preserved slots and scoped history',async()=>{
+ const base='https://pgich-aashray-demo.example.workers.dev',henv={...env,AASHRAY_HOSTED_DEMO:'1',STAFF_AUTH_KEY:'e'.repeat(64)};
+ const call=(path,body,cookie='')=>worker.fetch(new Request(base+'/api/'+path,{method:body?'POST':'GET',headers:{Origin:base,'Content-Type':'application/json',Cookie:cookie,'CF-Connecting-IP':'192.0.2.199'},...(body?{body:JSON.stringify(body)}:{})}),henv);
+ const path='opd/yesterday',cookies={};
+ assert.equal((await call(path)).status,401);
+ for(const [username,role,counsellorScope] of [['ydayward','Counsellor','Ward'],['ydayopd','Counsellor','OPD'],['ydaydoc','Doctor',null]]){
+  assert.equal((await call('auth/signup',{username,pin:'1234',role,counsellorScope,name:'SAMPLE '+role,designation:role})).status,201);
+  db.prepare("UPDATE staff_accounts SET status='approved' WHERE username=?").run(username);
+  const login=await call('auth/login',{username,pin:'1234'});
+  cookies[username]=login.headers.get('Set-Cookie').split(';')[0];
+ }
+ assert.equal((await call(path,null,cookies.ydayward)).status,403);
+ const day=istDay(Date.now()-86400000),at=n=>new Date(Date.parse(day+'T00:00:00+05:30')+n).toISOString();
+ db.exec('SAVEPOINT yesterday');
+ try{
+  db.exec("INSERT INTO ward_beds(ward,bed,sort_index) VALUES('OPD','99991',99991)");
+  for(const [id,t] of [['before',-1],['first',0],['last',86399999],['today',86400000]]){
+   db.prepare("INSERT INTO patients(id,name,months,cr_last4,sex) VALUES(?,?,35,'0123','F')").run(id,'TEST <'+id+'>');
+   db.prepare("INSERT INTO admissions(id,patient_id,ward,bed,admitted_at) VALUES(?,?,'OPD','99991',?)").run(id,id,at(t));
+   if(id==='first')db.prepare("INSERT INTO visits(id,admission_id,role,staff_id,started_at,ended_at,day,state,scale,score,notes) VALUES('yvisit',?,'Doctor','SAMPLE',?,?,?,'Completed','FLACC',3,'private findings')").run(id,at(1),at(1000),day);
+   db.prepare('UPDATE admissions SET discharged_at=? WHERE id=?').run(at(t+2000),id);
+   db.exec("INSERT OR IGNORE INTO ward_beds(ward,bed,sort_index) VALUES('OPD','99991',99991)");
+  }
+  db.exec("DELETE FROM ward_beds WHERE ward='OPD' AND bed='99991'");
+  const data=await (await call(path,null,cookies.ydaydoc)).json();
+  assert.equal(data.day,day);
+  const sample=data.patients.filter(p=>p.bed==='99991');
+  assert.deepEqual(sample.map(p=>p.name),['TEST <first>','TEST <last>']);
+  assert.equal(sample[0].visits[0].notes,'private findings');
+  assert.equal(sample[1].visits.length,0);
+  const limited=await (await call(path,null,cookies.ydayopd)).json();
+  assert.equal(limited.patients.find(p=>p.bed==='99991').visits[0].score,3);
+  assert.doesNotMatch(JSON.stringify(limited),/private findings/);
+  const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  const ui=src.slice(0,src.indexOf("document.querySelector('#inbox-dialog').addEventListener"));
+  const html=runInNewContext(ui+';yesterdayOpdList(data)',{data,location:{pathname:'/'},localStorage:{getItem:()=>null},document:{querySelector:()=>null}});
+  assert.match(html,/TEST &lt;first&gt;/);assert.match(html,/private findings/);assert.doesNotMatch(html,/onclick=/);
+ }finally{db.exec('ROLLBACK TO yesterday; RELEASE yesterday')}
+});
