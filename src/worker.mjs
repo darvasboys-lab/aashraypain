@@ -63,8 +63,12 @@ export default {async scheduled(event,env){
  if(account?.role==='Resident'&&!(url.pathname==='/api/data'&&req.method==='GET'))return json({error:'Resident access is read-only'},403);
  if(url.pathname==='/api/opd/yesterday'&&req.method==='GET'){
   if(!canManageOpd(account)||!wardAllowed(account,'OPD'))return json({error:'OPD access required'},403);
-  const now=Date.now(),day=istDay(now-86400000);
-  const midnight=d=>new Date(d+'T00:00:00+05:30').toISOString();
+  const now=Date.now(),yesterday=istDay(now-86400000);
+  const dates=url.searchParams.getAll('date'),day=dates[0]??yesterday;
+  if(dates.length>1||!/^\d{4}-\d{2}-\d{2}$/.test(day)||day>yesterday||day.startsWith('0000')||
+     !Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day)
+   return json({error:'Choose a valid date before today (IST).'},400);
+  const startOfDay=Date.parse(day+'T00:00:00+05:30');
   // Slots are reused and may no longer exist. Group by admission, never by bed.
   const {results}=await env.DB.prepare(`
    SELECT a.id,a.bed,a.admitted_at AS admittedAt,a.discharged_at AS dischargedAt,
@@ -77,7 +81,7 @@ export default {async scheduled(event,env){
    LEFT JOIN opd_register r ON r.visit_id=v.id AND v.role='Counsellor'
    WHERE a.ward='OPD' AND a.admitted_at>=? AND a.admitted_at<?
    ORDER BY CAST(a.bed AS INTEGER),a.admitted_at,a.id,v.ended_at,v.id
-  `).bind(account.role,account.role,midnight(day),midnight(istDay(now))).all();
+  `).bind(account.role,account.role,new Date(startOfDay).toISOString(),new Date(startOfDay+86400000).toISOString()).all();
   const list=new Map();
   for(const row of results){
    const {id,bed,admittedAt,dischargedAt,name,months,sex,crLast4,role,staff,start,end,state,scale,score,notes,plan}=row;
@@ -90,7 +94,7 @@ export default {async scheduled(event,env){
    }
    list.get(id).visits.push(visit);
   }
-  return json({day,patients:[...list.values()]});
+  return json({day,yesterday,patients:[...list.values()]});
  }
  if(url.pathname==='/api/data'&&req.method==='GET'){
   const patients=await env.DB.prepare('SELECT a.id,p.name,p.months,p.sex,p.cr_last4 AS crLast4,a.ward,a.bed,a.admitted_at AS admittedAt,a.discharged_at AS dischargedAt FROM admissions a JOIN patients p ON p.id=a.patient_id LEFT JOIN ward_catalog w ON w.name=a.ward LEFT JOIN ward_beds b ON b.ward=a.ward AND b.bed=a.bed WHERE a.discharged_at IS NULL ORDER BY CASE WHEN w.name=\'OPD\' THEN 0 ELSE 1 END,w.display_order,b.sort_index,a.id').all();
